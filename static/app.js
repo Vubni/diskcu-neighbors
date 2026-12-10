@@ -3,6 +3,7 @@ const tg = window.Telegram?.WebApp;
 tg?.ready();
 tg?.expand();
 let demo = false, state = {me:null,neighbors:[]}, checked = false, version = 0, tab = 0;
+let selectedBlock=null, selectedSide=null;
 const form = $('form');
 function options(id, name, values) {
   for (const [i,value] of values.entries()) {
@@ -44,16 +45,60 @@ function dashboard(){
   $('headline').textContent=m.wing+' · '+m.num+m.side;
   $('kicker').textContent='Твоя комната · этаж '+Math.floor(m.num/100);
   $('status').textContent=demo?'Демо с вымышленными соседями':'';
-  const groups=[p=>p.wing===m.wing&&p.num===m.num&&p.side===m.side,p=>p.wing===m.wing,p=>Math.floor(p.num/100)===Math.floor(m.num/100)];
+  const floorPeople=state.neighbors.filter(p=>p.wing===m.wing && Math.floor(p.num/100)===Math.floor(m.num/100));
+  const blockPeople=floorPeople.filter(p=>p.num===m.num);
+  const groups=[blockPeople.filter(p=>p.side===m.side),blockPeople,floorPeople];
   $('tabs').replaceChildren(); $('list').replaceChildren();
   ['Комната','Блок','Этаж'].forEach((label,i)=>{
-    const people=state.neighbors.filter(groups[i]), btn=document.createElement('button');
-    btn.textContent=label+' · '+people.length; btn.classList.toggle('active',tab===i); btn.setAttribute('aria-pressed',String(tab===i));
-    btn.onclick=()=>{tab=i;dashboard();}; $('tabs').append(btn);
-    if(i!==tab)return;
-    if(!people.length){const empty=document.createElement('p');empty.className='empty';empty.textContent='Пока здесь только ты. Соседи появятся, когда укажут свою комнату.';$('list').append(empty);}
-    people.forEach(p=>person(p));
+    const btn=document.createElement('button');
+    btn.textContent=label+' · '+groups[i].length;
+    btn.classList.toggle('active',tab===i);
+    btn.setAttribute('aria-pressed',String(tab===i));
+    btn.onclick=()=>{tab=i;selectedBlock=null;selectedSide=null;dashboard();};
+    $('tabs').append(btn);
   });
+  const people=groups[tab];
+  if(tab===0 || !people.length){
+    showNeighbors(people);
+    return;
+  }
+  if(tab===2 && selectedBlock===null){
+    const blocks=[...new Set(people.map(p=>p.num))].sort((a,b)=>a-b);
+    for(const num of blocks){
+      neighborCard('Блок '+num,people.filter(p=>p.num===num).length,()=>{selectedBlock=num;dashboard();});
+    }
+    return;
+  }
+  const num=tab===1?m.num:selectedBlock;
+  const residents=people.filter(p=>p.num===num);
+  if(tab===2 || selectedSide!==null){
+    const back=document.createElement('button');
+    back.className='link';
+    back.textContent=selectedSide!==null?'← К комнатам блока '+num:'← К блокам этажа';
+    back.onclick=()=>{if(selectedSide!==null)selectedSide=null;else selectedBlock=null;dashboard();};
+    $('list').append(back);
+  }
+  if(selectedSide!==null){
+    const title=document.createElement('h3');
+    title.textContent='Комната '+num+selectedSide;
+    $('list').append(title);
+    showNeighbors(residents.filter(p=>p.side===selectedSide));
+    return;
+  }
+  for(const side of ['a','b']){
+    const count=residents.filter(p=>p.side===side).length;
+    if(count)neighborCard('Комната '+num+side,count,()=>{selectedSide=side;dashboard();});
+  }
+}
+function neighborCard(title,count,open){
+  const button=document.createElement('button'), name=document.createElement('strong'), total=document.createElement('span');
+  button.className='roomCard';name.textContent=title;total.textContent=count+' чел.  ›';
+  button.append(name,total);button.onclick=open;$('list').append(button);
+}
+function showNeighbors(people){
+  if(people.length){people.forEach(p=>person(p));return;}
+  const empty=document.createElement('p');empty.className='empty';
+  empty.textContent='Здесь пока нет зарегистрированных соседей.';$('list').append(empty);
 }
 function person(p,target=$('list')){
   const row=document.createElement(demo?'div':'a'), av=document.createElement('span'), info=document.createElement('div'), name=document.createElement('strong'), sub=document.createElement('small');

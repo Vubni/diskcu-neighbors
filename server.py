@@ -56,7 +56,7 @@ def setup():
 def address(data):
     wing, num, side = (data.get(k) for k in ("wing","num","side"))
     if wing not in ("A","B","C","D","E") or side not in ("a","b") or not re.fullmatch(r"[1-9][0-9]{2,3}", str(num)):
-        raise Problem(400, "Проверь блок, номер и букву комнаты.")
+        raise Problem(400, "Проверь корпус, номер блока и букву комнаты.")
     return wing, int(num), side
 
 
@@ -104,7 +104,7 @@ def api(db, route, data, user):
     me = db.execute("SELECT * FROM people JOIN rooms USING (wing,num,side) WHERE id=?", (uid,)).fetchone()
     if not me:
         return {"me":None,"neighbors":[]}
-    rows = db.execute("SELECT * FROM people WHERE id!=? AND (wing=? OR num/100=?) ORDER BY name,id",
+    rows = db.execute("SELECT * FROM people WHERE id!=? AND wing=? AND num/100=? ORDER BY name,id",
                       (uid, me["wing"], me["num"]//100))
     return {"me":dict(me), "neighbors":[dict(r) for r in rows]}
 
