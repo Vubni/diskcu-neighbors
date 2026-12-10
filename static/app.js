@@ -155,7 +155,7 @@ function applyTheme(){
   for(const btn of themeButtons)btn.setAttribute('aria-pressed',String(btn.dataset.mode===mode));
   const dark=mode==='auto'?(tg?.initData?tg.colorScheme==='dark':mediaTheme.matches):mode==='dark';
   document.documentElement.dataset.theme=dark?'dark':'light';
-  const chrome=dark?'#192220':'#f6f5f0';
+  const chrome=getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
   document.querySelector('meta[name=theme-color]').content=chrome;
   if(tg?.isVersionAtLeast?.('6.9')){tg.setHeaderColor(chrome);tg.setBackgroundColor(chrome);}
 }
