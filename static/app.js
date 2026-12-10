@@ -176,10 +176,10 @@ function showNeighbors(people){
   const empty=document.createElement('p');empty.className='empty';
   empty.textContent='Здесь пока нет зарегистрированных соседей.';$('list').append(empty);
 }
-function person(p,target=$('list')){
+function person(p,target=$('list'),label=p.name){
   const row=document.createElement(demo?'div':'a'), av=avatar(p), info=document.createElement('div'), name=document.createElement('strong'), sub=document.createElement('small');
   row.className='person';
-  name.textContent=p.name;sub.textContent=p.wing+' · '+p.num+p.side+(p.username?' · @'+p.username:'');info.append(name,sub);row.append(av,info);
+  name.textContent=label;sub.textContent=p.wing+' · '+p.num+p.side+(p.username?' · @'+p.username:'');info.append(name,sub);row.append(av,info);
   if(!demo){
     row.href=p.username?'https://t.me/'+encodeURIComponent(p.username):'tg://user?id='+p.id;
     if(p.username&&tg) row.onclick=e=>{e.preventDefault();tg.openTelegramLink(row.href);};
@@ -226,8 +226,10 @@ let exploreScroll=0;
 function showPage(page){
   $('adminPanel').hidden=!state.admin || !['profile','form'].includes(page);
   const previous=activePage;activePage=page;
-  for(const id of ['form','directory','profile','explore','roomPage']) $(id).hidden=id!==page;
+  for(const id of ['form','directory','profile','explore','map','roomPage']) $(id).hidden=id!==page;
   $('pages').hidden=page==='form';
+  document.body.classList.toggle('hasBottomNav',!$('pages').hidden);
+  if(previous && page!==previous && (page==='map' || previous==='map'))window.scrollTo(0,0);
   document.querySelector('.hero').hidden=!['form','directory'].includes(page);
   for(const button of $('pages').children){
     const current=button.dataset.page===(page==='roomPage'?'explore':page);
@@ -236,6 +238,7 @@ function showPage(page){
   if(previous && page!==previous)reveal($(page),previous==='roomPage'?-1:1);
   updateOverflow();
   if(page==='profile')renderProfile();
+  if(page==='map')buildingMap.open();
   if(page==='explore'){
     if(previous==='roomPage')window.scrollTo(0,exploreScroll);
     else loadWing(wing||state.me.wing);

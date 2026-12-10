@@ -217,8 +217,14 @@ def api(db, route, data, user):
 
 def load_assets():
     root = ROOT / "static"
-    assets = {"/app.js":((root/"app.js").read_bytes(),"text/javascript"),
-              "/style.css":((root/"style.css").read_bytes(),"text/css")}
+    assets = {
+        "/"+name: ((root/name).read_bytes(), mime)
+        for names,mime in [
+            (("app.js","map.js"),"text/javascript"),
+            (("style.css","map.css"),"text/css"),
+        ]
+        for name in names
+    }
     page = (root/"index.html").read_text()
     for path,(body,_) in list(assets.items()):
         fingerprint = hashlib.sha256(body).hexdigest()[:12]

@@ -1,0 +1,234 @@
+/* Floor map and corridor */
+:root {
+  --map-board:#faf7ef;
+  --map-paper:#fffcf6;
+  --map-line:#ded1c2;
+  --map-ink:#362e26;
+  --map-muted:#6b6257;
+  --map-room:#efe6d6;
+  --map-occupied:#f3ddc9;
+  --map-selected:#f1cbb6;
+  --map-focused:#e7ac94;
+  --map-halo:#f5e8d8;
+  --map-hall:#e9e1d3;
+  --map-shell:#514d46;
+  --map-wall:#5d564d;
+  --map-partition:#8f8577;
+  --map-window:#9caaa8;
+  --map-door:#a99b89;
+  --map-plate:#fffaf0;
+  --map-accent:#a6412b;
+  --map-on-accent:#fff;
+  --map-chip:#eee8dd;
+  --map-chip-selected:#3c3128;
+  --map-on-chip:#fff;
+  --map-avatar-ring:#fff9f3;
+}
+[data-theme=dark] {
+  --map-board:#222124;
+  --map-paper:#1d1c1f;
+  --map-line:#4b4549;
+  --map-ink:#f4ede7;
+  --map-muted:#c6bbb8;
+  --map-room:#332e32;
+  --map-occupied:#443331;
+  --map-selected:#583d37;
+  --map-focused:#6b483d;
+  --map-halo:#282225;
+  --map-hall:#434044;
+  --map-shell:#bcb2ac;
+  --map-wall:#a99e98;
+  --map-partition:#847a77;
+  --map-window:#839ca5;
+  --map-door:#92837d;
+  --map-plate:#29262a;
+  --map-accent:#ff9988;
+  --map-on-accent:#281614;
+  --map-chip:#343035;
+  --map-chip-selected:#ff9988;
+  --map-on-chip:#281614;
+  --map-avatar-ring:#eddbd5;
+}
+.mapHeading,.mapControls,.mapBoardHead,.planTools,.detailHeading,.walkHead,.mapAdjacent {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+}
+.mapHeading { margin-bottom:13px }
+.mapHeading h2,.detailHeading h2,.walkHead h2 { margin:0 }
+.mapBuilding { color:var(--muted); font-size:13px }
+.mapControls { flex-wrap:wrap; margin-bottom:12px }
+.mapSegment { display:flex; gap:3px; padding:3px; border-radius:12px; background:var(--soft) }
+.mapSegment button,.zone,.zoom,.continueWing {
+  border:0;
+  background:transparent;
+  border-radius:9px;
+  color:var(--ink);
+  padding:7px 10px;
+  cursor:pointer;
+  font:inherit; font-size:13px; font-weight:650; line-height:1.2;
+}
+.mapSegment button { min-height:34px; font-size:13px; font-weight:650 }
+.mapSegment .on,.zone.on { background:var(--field); box-shadow:var(--shadow); color:var(--ink) }
+#mapStatus { margin:0 0 8px; color:var(--muted); font-size:13px }
+#mapStatus:empty { display:none }
+.newPlan,.atlasWalk,.blockDetail { overflow:hidden; border:1px solid var(--line); border-radius:18px }
+.newPlan,.atlasWalk { background:var(--map-board); color:var(--map-ink) }
+.mapBoardHead,.planTools { padding:12px 14px; color:var(--map-muted); font-size:12px }
+.mapBoardHead strong { color:var(--map-ink); font-size:13px }
+.zoom { border:1px solid var(--map-line); background:var(--map-paper); color:var(--map-ink) }
+.scroll { overflow:auto }
+.magnified { min-width:1000px }
+.floorplan { display:block; width:100%; padding:0 7px }
+.floorplan text,.focusPlan text,.aisle text { text-anchor:middle; dominant-baseline:central; pointer-events:none }
+.floorplan text { fill:var(--map-ink); font-size:22px; font-weight:700 }
+.numberPlate { fill:var(--map-plate); stroke:var(--map-line); stroke-width:1 }
+.traced [aria-pressed=true] .numberPlate { fill:var(--map-accent); stroke:var(--map-accent) }
+.traced [aria-pressed=true] text { fill:var(--map-on-accent) }
+.planTools i { width:9px; height:9px; border-radius:2px; display:inline-block; background:var(--map-accent) }
+.mapKey { display:flex; align-items:center; gap:7px 13px; flex-wrap:wrap; font-size:11px; color:var(--map-muted); padding:9px 14px 0 }
+.mapKey span { display:inline-flex; align-items:center; gap:5px }
+.mapKey i { display:inline-grid; place-items:center; width:16px; height:16px; border-radius:4px; font:700 12px sans-serif }
+.blockDetail { margin-top:12px; background:var(--field); padding:14px }
+.detailHeading { margin-bottom:10px }
+.detailHeading small { color:var(--muted); white-space:nowrap }
+.focusPaper,.aislePaper { overflow:hidden; border:1px solid var(--map-line); border-radius:12px; padding:8px; background:var(--map-paper) }
+.focusPlan,.aisle { width:100%; display:block; color:var(--map-ink) }
+.focusPlan { height:clamp(190px,54vw,245px) }
+.roomLabel,.aisleLabel { font-size:10px; font-weight:700; fill:var(--map-ink); paint-order:stroke; stroke:var(--map-halo); stroke-width:1.75px }
+.mapAvatar text { fill:white; font-weight:700 }
+#map svg [role=button] { cursor:pointer }
+#map svg [role=button]:focus-visible { outline:2px solid var(--map-accent) }
+.atlasWalk { padding:13px }
+.walkHead h2 { font-size:25px }
+.walkHead small { font-size:12px; color:var(--map-muted) }
+.walkHead svg { width:58px; flex-shrink:0 }
+.zones { display:flex; gap:4px; margin:11px 0; padding-bottom:9px; border-bottom:1px solid var(--map-line) }
+.zone,.continueWing { background:var(--map-chip); color:var(--map-ink); font-size:12px }
+.zone.on { background:var(--map-chip-selected); color:var(--map-on-chip) }
+.atlasWalk .mapKey { padding:0 0 9px }
+.aisle { max-width:485px; margin:auto }
+.continueWing { flex:1; margin-top:10px; min-height:39px }
+#mapDialog { width:min(calc(100% - 32px),440px); max-height:80dvh; padding:17px; border:1px solid var(--line); border-radius:18px; color:var(--ink); background:var(--paper) }
+#mapDialog::backdrop { background:#21160f70 }
+#mapDialog h2 { margin:0 0 9px }
+#mapDialog p { color:var(--muted) }
+#mapDialog form { margin-top:10px; padding:0 }
+#mapDialog .person { margin-bottom:6px }
+@media (max-width:350px) {
+  .mapHeading h2 { font-size:21px }
+  .mapControls { gap:6px }
+  .mapSegment button { padding-inline:8px }
+}
+
+.mapScreenReader {
+  position:absolute;
+  width:1px;
+  height:1px;
+  overflow:hidden;
+  clip-path:inset(50%);
+}
+#mapSearch {
+  display:flex;
+  align-items:stretch;
+  gap:6px;
+  margin-bottom:9px;
+}
+#mapSearch input {
+  flex:1;
+  min-width:0;
+  width:auto;
+  min-height:42px;
+  margin:0;
+  padding:0 10px;
+  font-size:16px;
+  border-radius:11px;
+}
+#mapSearch input::placeholder { font-size:13px }
+.mapFind {
+  color:var(--paper);
+  background:var(--action);
+  border:0;
+  border-radius:11px;
+  padding:0 12px;
+  font:inherit;
+  font-size:13px;
+  font-weight:700;
+  cursor:pointer;
+}
+#mapSearchError { margin:0 0 9px; color:var(--action); font-size:13px }
+.mapFloors button { min-width:34px }
+.mapOwnRoom { margin:0 0 9px; min-height:30px }
+#mapBlockSheet {
+  position:fixed;
+  z-index:7;
+  left:50%;
+  bottom:calc(71px + max(env(safe-area-inset-bottom),var(--tg-safe-area-inset-bottom,0px)) + var(--tg-content-safe-area-inset-bottom,0px));
+  transform:translateX(-50%);
+  width:min(calc(100% - 24px),534px);
+  border:1px solid var(--line);
+  border-radius:18px;
+  background:var(--field);
+  box-shadow:0 6px 24px #17121760;
+  overflow:auto;
+  max-height:42dvh;
+}
+#mapBlockSheet .blockDetail { margin:0; border:0; padding:10px 12px }
+#mapBlockSheet .detailHeading { margin-bottom:6px }
+#mapBlockSheet .detailHeading h2 { font-size:20px }
+#mapBlockSheet .focusPlan { height:clamp(90px,22dvh,195px) }
+.hasMapSheet { padding-bottom:40dvh }
+.mapSheetClose {
+  min-width:34px;
+  min-height:34px;
+  border:0;
+  border-radius:50%;
+  background:var(--soft);
+  color:var(--ink);
+  font-size:22px;
+  line-height:1;
+  cursor:pointer;
+}
+.mapRoomLinks { display:flex; flex-wrap:wrap; gap:5px; margin-top:7px }
+.mapRoomLinks button {
+  flex:1;
+  min-height:34px;
+  background:var(--soft);
+  border:0;
+  border-radius:9px;
+  color:var(--ink);
+  font-size:12px;
+  font-weight:650;
+  cursor:pointer;
+}
+.mapRoomLinks .on { color:var(--action) }
+.walkHead svg { width:80px; height:43px }
+@media (max-width:350px) {
+  .mapFloors button { min-width:29px }
+  .mapControls { flex-wrap:nowrap }
+}
+.mapControls {
+  position:sticky;
+  z-index:3;
+  top:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px));
+  padding:4px 0;
+  background:var(--paper);
+}
+
+/* Landmark areas use low-contrast fills and recognizable icon colors. */
+.stairSign { --landmark-area:#e1ebe4; --landmark-line:#47705b; --landmark-icon:#47705b }
+.liftSign { --landmark-area:#efebe4; --landmark-line:#625b52; --landmark-icon:#625b52 }
+.cookSign { --landmark-area:#f8e9d1; --landmark-line:#885520; --landmark-icon:#885520 }
+.wcSign { --landmark-area:#ece6f6; --landmark-line:#635382; --landmark-icon:#635382 }
+.workSign { --landmark-area:#e7edf7; --landmark-line:#536689; --landmark-icon:#536689 }
+[data-theme=dark] .stairSign { --landmark-area:#263b32; --landmark-line:#8abc9f }
+[data-theme=dark] .liftSign { --landmark-area:#373338; --landmark-line:#b8adb2 }
+[data-theme=dark] .cookSign { --landmark-area:#422f22; --landmark-line:#e1ad76 }
+[data-theme=dark] .wcSign { --landmark-area:#372f46; --landmark-line:#baa5de }
+[data-theme=dark] .workSign { --landmark-area:#293447; --landmark-line:#a4b9e3 }
+.mapKey i { background:var(--landmark-icon) }
+.mapLandmarkArea { fill:var(--landmark-area); stroke:var(--landmark-line) }
+.mapLandmarkTreads { stroke:var(--landmark-line); opacity:.64 }
+.mapLandmarkIcon { fill:var(--landmark-icon) }
+.mapBuildings button { min-width:35px; min-height:32px }

@@ -6,11 +6,11 @@
 .themeRail,#pages{display:flex;padding:3px;gap:2px;background:var(--field,#eae8e6);border:1px solid var(--line);border-radius:24px}.themeRail button,#pages button,.chips button{color:var(--ink);border:0;background:transparent;cursor:pointer}.themeRail button{width:34px;height:34px;border-radius:50%;font:24px/1 system-ui}.themeRail button[aria-pressed=true],#pages [aria-current=page]{background:var(--action);color:var(--paper)}#pages{margin:14px 0 0}#pages button{flex:1;border-radius:18px;padding:8px;font-size:14px;font-weight:650}.page,#explore.page{padding:22px 2px;border:0;margin:0}.identity{display:flex;align-items:center;gap:14px;padding:18px;background:var(--field,#ece9e6);border-radius:18px}.identity .avatar{width:58px;height:58px;font-size:26px}.identity strong{font-size:21px;overflow-wrap:anywhere}.identity small,.facts small{display:block}.facts{display:grid;grid-template-columns:repeat(3,1fr);margin:18px 0;border-block:1px solid var(--line);padding:16px 0}.facts>div+div{padding-left:14px;border-left:1px solid var(--line)}.facts strong{font-size:26px;letter-spacing:-1px}.chips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}.chips button{min-width:40px;padding:8px 12px;border:1px solid var(--line);border-radius:11px}.chips [aria-pressed=true]{background:var(--action);color:var(--paper)}.roomCard{width:100%;display:flex;align-items:center;justify-content:space-between;text-align:left;border:1px solid var(--line);background:var(--field,#ffffff);color:var(--ink);padding:16px;border-radius:14px;margin-bottom:8px}.roomCard span{font-size:14px}#roomPage h2{margin-top:12px}.themeRail button{transition:background .18s,color .18s}@media(prefers-reduced-motion:reduce){.themeRail button{transition:none}}
 .blockHeading{margin:18px 0 8px;font-size:16px;letter-spacing:-.02em}
 
-.totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:6px 0 22px}
+.totals{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:6px 0}
 .totalCard{display:grid;gap:12px;padding:14px 16px 16px;border:1px solid var(--line);border-radius:16px;background:var(--field,#ffffff);color:var(--ink)}
-.totalCard>span{font-size:14px;font-weight:650}.totalCard>div{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
-.totalCard strong{font-size:clamp(30px,8vw,42px);line-height:1;font-weight:700;letter-spacing:-.055em;font-variant-numeric:tabular-nums}
-.totalCard small{font-size:13px}.floorTotal{background:#fff0eb;border-color:#e9c3ba;color:#792b21}
+.totalCard>span{font-size:14px;font-weight:650}
+.totalCard strong{font-size:clamp(22px,6.6vw,36px);line-height:1;font-weight:700;letter-spacing:-.035em;font-variant-numeric:tabular-nums}
+.floorTotal{background:#fff0eb;border-color:#e9c3ba;color:#792b21}
 [data-theme=dark] .floorTotal{background:#362421;border-color:#66433b;color:#ffd6cb}
 #browseNote:empty{display:none}
 
@@ -37,7 +37,6 @@ header{margin-bottom:14px}header strong{letter-spacing:-.06em}header small{font-
 .avatar,.avatarStack .avatar{background:#e7dfdc;color:#493832}
 .avatar[data-tint="1"]{background:#ead3c6;color:#633f2c}.avatar[data-tint="2"]{background:#d9d4eb;color:#473b65}.avatar[data-tint="3"]{background:#c9dce6;color:#2b4959}
 .avatarStack .avatar{margin-left:-7px;border:2px solid var(--field);width:29px;height:29px;border-radius:50%;font:650 10px/1 system-ui}
-.avatarStack .avatar[data-tint]{background-color:revert-layer}
 .chevron{width:7px;height:7px;flex:none;border:solid var(--muted);border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin:0 3px 0 6px}
 .person>.avatar{border-radius:50%;font-size:14px}.identity{border:1px solid var(--line);background:var(--field)}.empty{background:var(--soft);border:0}
 button:focus-visible,a:focus-visible{outline:2px solid var(--action);outline-offset:3px}
@@ -45,6 +44,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--action);outline-off
   body,.roomCard,.person,.totalCard,.identity,#pages,.chips button,.choices span,.themeRail,.tabs button,#pages button{transition:background-color .17s,color .17s,border-color .17s,transform .13s ease-out}
   button:active,.person[href]:active,.choices label:active span{transform:scale(.975)}
 }
+.logo{flex-shrink:0}@media(max-width:350px){header{gap:6px}header strong{font-size:23px}.themeRail button{width:29px}}
 
 /* A single lit window echoes the bot avatar. */
 .building i:nth-child(2){position:relative}
@@ -52,7 +52,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--action);outline-off
 
 .overflowNotice{padding:16px;border:1px solid;border-radius:16px;margin:12px 0}.overflowNotice p{margin:5px 0;font-size:14px}.overflowNotice .link{margin-right:12px}
 
-.blockHeading{display:flex;align-items:center;gap:8px}.blockHeading .avatarStack{margin-left:0}#roomList .roomCard{gap:8px}#roomList .roomCard>span:last-child{white-space:nowrap}
+.blockHeading{display:flex;align-items:center;gap:8px}.blockHeading .avatarStack{margin-left:0}#roomList .roomCard{gap:8px}#roomList .roomCard strong{margin-right:auto}#roomList .roomCard .avatarStack{margin-left:0}
 
 
 .capacityButton {
@@ -99,9 +99,6 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--action);outline-off
 .capacityActions .primary {width:auto;margin:0}
 .capacityActions button:disabled {opacity:.55;cursor:wait}
 
-.totals {margin-bottom:6px}
-.totalCard strong {font-size:clamp(22px,6.6vw,36px);letter-spacing:-.035em}
-.totalCard > div,.totalCard small {display:revert}
 #occupancyNote {margin:0 2px 18px;font-size:12px}
 .blockCount,#roomList .roomCard,#roomMeta,#occupancy {font-variant-numeric:tabular-nums}
 .blockCount {color:var(--muted);font-size:13px;font-weight:600;letter-spacing:0}
@@ -136,7 +133,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--action);outline-off
 .adminReports {
   clear:both;
   display:grid;
-  grid-template-columns:repeat(4,minmax(0,1fr));
+  grid-auto-flow:column;
+  grid-auto-columns:minmax(0,1fr);
   margin:0 0 8px;
   padding:8px 0;
   border-radius:10px;
@@ -175,3 +173,23 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--action);outline-off
 .adminResident strong,.adminResident small {display:block;overflow-wrap:anywhere}
 .adminResident small {color:var(--muted);font-size:12px}
 .adminResident button {min-height:44px;margin:0}
+
+/* Section bar with space for Telegram's bottom safe area. */
+.hasBottomNav main {
+  padding-bottom:calc(95px + env(safe-area-inset-bottom) + var(--tg-safe-area-inset-bottom,0px) + var(--tg-content-safe-area-inset-bottom,0px));
+}
+#pages {
+  position:fixed;
+  z-index:8;
+  width:min(calc(100% - 24px),534px);
+  bottom:calc(8px + max(env(safe-area-inset-bottom),var(--tg-safe-area-inset-bottom,0px)) + var(--tg-content-safe-area-inset-bottom,0px));
+  left:50%;
+  transform:translateX(-50%);
+  margin:0;
+  padding:4px;
+  border:1px solid var(--line);
+  background:var(--paper);
+  box-shadow:0 4px 18px #24151224;
+}
+#pages button { display:grid; justify-items:center; align-content:center; gap:3px; min-height:49px; padding:4px 1px; font-size:11px }
+#pages button[aria-current=page] { color:var(--action); background:var(--soft); box-shadow:none }
