@@ -70,11 +70,48 @@ def room_capacity(data):
     return capacity
 
 
+def linked_numbers(num):
+    block = num % 100
+    numbers = [floor * 100 + block for floor in range(2, 6)
+               if 1 <= block <= (20 if floor == 2 else 21)]
+    return numbers if num in numbers else [num]
+
+
+def room_reports(db, wing, num, side):
+    numbers = linked_numbers(num)
+    slots = ",".join("?" for _ in numbers)
+    return list(db.execute(f"SELECT num,capacity FROM rooms WHERE wing=? AND side=? "
+                           f"AND num IN ({slots}) ORDER BY num", (wing, side, *numbers)))
+
+
+def conflicts(db):
+    grouped = {}
+    for row in db.execute("SELECT * FROM rooms ORDER BY wing,num,side"):
+        numbers = linked_numbers(row["num"])
+        if len(numbers) > 1:
+            key = row["wing"],numbers[0],row["side"]
+            grouped.setdefault(key, []).append(dict(num=row["num"], capacity=row["capacity"]))
+    return [dict(wing=wing,num=num,side=side,reports=reports)
+            for (wing,num,side),reports in grouped.items()
+            if len({r["capacity"] for r in reports}) > 1]
+
+
 def api(db, route, data, user):
     uid = user["id"]
-    if route in ("admin-list", "evict"):
+    if route in ("admin-list", "evict", "resolve-capacity"):
         if uid != ADMIN_TELEGRAM_ID:
             raise Problem(403, "Доступно только администратору.")
+        if route == "resolve-capacity":
+            key = address(data)
+            capacity = room_capacity(data)
+            db.execute("BEGIN IMMEDIATE")
+            reports = room_reports(db, *key)
+            if ([dict(r) for r in reports] != data.get("reports")
+                    or len({r["capacity"] for r in reports}) < 2):
+                raise Problem(409, "Данные изменились. Открой управление жильцами заново.")
+            db.executemany("UPDATE rooms SET capacity=? WHERE wing=? AND num=? AND side=?",
+                           [(capacity,key[0],r["num"],key[2]) for r in reports])
+            return {"conflicts": conflicts(db)}
         if route == "evict":
             room = address(data)
             target = data.get("id")
@@ -86,7 +123,7 @@ def api(db, route, data, user):
                 raise Problem(409, "Жилец уже покинул эту комнату.")
             return {"ok": True}
         rows = db.execute("SELECT id,name,wing,num,side FROM people ORDER BY wing,num,side,name,id")
-        return {"people": [dict(row) for row in rows]}
+        return {"people": [dict(row) for row in rows], "conflicts": conflicts(db)}
     name = " ".join(filter(None, [user["first_name"], user.get("last_name")]))
     profile = (name, user.get("username"), user.get("photo_url"))
     if route in ("browse","residents"):
@@ -119,16 +156,27 @@ def api(db, route, data, user):
                 room["occupied"] += 1
                 if len(room["preview"]) < 3:
                     room["preview"].append({k:row[k] for k in ("id","name","photo")})
-        return {"rooms":list(rooms.values())}
+        capacities = {}
+        for (num,side),room in rooms.items():
+            group = tuple(linked_numbers(num)),side
+            capacities.setdefault(group,set()).add(room["capacity"])
+        for (numbers,side),sizes in capacities.items():
+            if len(sizes) == 1:
+                capacity = next(iter(sizes))
+                for num in numbers:
+                    rooms.setdefault((num,side),dict(num=num,side=side,capacity=capacity,occupied=0,preview=[]))
+        return {"rooms":[rooms[key] for key in sorted(rooms)]}
     if route in ("join","resize"):
         db.execute("BEGIN IMMEDIATE")
     if route in ("lookup","join"):
         key = address(data)
         room = db.execute("SELECT capacity FROM rooms WHERE (wing,num,side)=(?,?,?)", key).fetchone()
+        sizes = {r["capacity"] for r in room_reports(db, *key)}
+        inherited = next(iter(sizes)) if len(sizes) == 1 else None
         if route == "lookup":
-            return {"capacity":room[0] if room else None}
+            return {"capacity":room[0] if room else inherited}
         if not room:
-            capacity = room_capacity(data)
+            capacity = room_capacity(data) if data.get("capacity") or inherited is None else inherited
             db.execute("INSERT INTO rooms VALUES (?,?,?,?)", (*key,capacity))
         db.execute("""INSERT INTO people VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
                     wing=excluded.wing,num=excluded.num,side=excluded.side""", (uid,*profile,*key))
@@ -137,7 +185,13 @@ def api(db, route, data, user):
         resident = db.execute("SELECT 1 FROM people WHERE id=? AND (wing,num,side)=(?,?,?)", (uid,*key)).fetchone()
         if not resident:
             raise Problem(403,"Можно изменить вместимость только своей комнаты.")
-        db.execute("UPDATE rooms SET capacity=? WHERE (wing,num,side)=(?,?,?)",(room_capacity(data),*key))
+        capacity = room_capacity(data)
+        reports = room_reports(db,*key)
+        if len({r["capacity"] for r in reports}) > 1:
+            raise Problem(409, "Вместимость уточняет администратор.")
+        db.executemany("UPDATE rooms SET capacity=? WHERE wing=? AND num=? AND side=?",
+                       [(capacity,key[0],r["num"],key[2]) for r in reports])
+
     elif route != "state":
         raise Problem(404,"Страница не найдена.")
     old = db.execute("SELECT name,username,photo FROM people WHERE id=?", (uid,)).fetchone()
