@@ -24,14 +24,31 @@
 </section>
 <section id="explore" class="page" hidden><h2>По общежитию</h2><fieldset><legend>Корпус</legend><div class="chips" id="browseWing"></div></fieldset><fieldset><legend>Этаж</legend><div class="chips" id="browseFloor"></div></fieldset>
 <p id="browseNote" role="status"></p><div id="totals" class="totals" hidden aria-live="polite">
-<div class="totalCard"><span id="wingLabel"></span><div><strong id="wingCount"></strong> <small id="wingUnit"></small></div></div>
-<div class="totalCard floorTotal"><span id="floorLabel"></span><div><strong id="floorCount"></strong> <small id="floorUnit"></small></div></div>
-</div><div id="roomList"></div></section>
+<div class="totalCard"><span id="wingLabel"></span><strong id="wingCount"></strong></div>
+<div class="totalCard floorTotal"><span id="floorLabel"></span><strong id="floorCount"></strong></div>
+</div><p id="occupancyNote" class="hint" hidden>Занято / мест в известных комнатах</p><div id="roomList"></div></section>
 <section id="roomPage" class="page" hidden><button class="link" id="backRoom">← К комнатам</button><h2 id="roomTitle"></h2><p id="roomMeta" aria-live="polite"></p><button class="capacityButton" data-resize id="roomResize" type="button" hidden>Изменить вместимость <span class="chevron" aria-hidden="true"></span></button><div id="roomPeople"></div></section>
-<details id="adminPanel" hidden><summary>Управление жильцами</summary>
-<section id="capacityConflicts" hidden></section>
-<label>Поиск по имени, ID или комнате<input type="search" id="adminSearch"></label>
-<p id="adminStatus" role="status"></p><div id="adminList"></div></details>
+<details id="adminPanel" hidden>
+<summary>Управление жильцами <span class="chevron" aria-hidden="true"></span></summary>
+<div class="adminBody">
+<p id="adminStatus" role="status"></p><button class="link" id="adminRetry" type="button" hidden>Повторить загрузку</button>
+<div id="adminSections" hidden>
+<div class="tabs adminTabs" role="group" aria-label="Разделы управления">
+<button id="adminConflictsTab" type="button" aria-controls="capacityConflicts"></button>
+<button id="adminResidentsTab" type="button" aria-controls="adminResidents"></button>
+</div>
+<section id="capacityConflicts" aria-labelledby="conflictsTitle">
+<h3 id="conflictsTitle">Расхождения во вместимости</h3>
+<p id="conflictsHint" class="hint">Занято / мест. Выбранная вместимость применяется к этой комнате на всех этажах корпуса.</p>
+<div id="conflictList"></div>
+</section>
+<section id="adminResidents" hidden>
+<label for="adminSearch">Поиск жильца</label><input type="search" id="adminSearch" placeholder="Имя, Telegram ID или комната">
+<div id="adminList"></div>
+</section>
+</div>
+</div>
+</details>
 <dialog id="capacityDialog" aria-labelledby="capacityTitle">
 <form id="resizeForm">
 <h2 id="capacityTitle">Вместимость комнаты</h2>

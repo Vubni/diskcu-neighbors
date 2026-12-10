@@ -245,7 +245,7 @@ function updateOverflow(){
   const occupied=m?1+state.neighbors.filter(p=>p.num===m.num&&p.side===m.side&&p.wing===m.wing).length:0;
   $('overfull').hidden=demo || !m || occupied<=m.capacity || !['directory','profile'].includes(activePage);
   if($('overfull').hidden)return;
-  $('overflowCount').textContent='Зарегистрировано: '+occupied+' · Мест: '+m.capacity+'. Проверь, правильно ли указана комната.';
+  $('overflowCount').textContent='Занято '+occupancyRatio(occupied,m.capacity)+'. Проверь, правильно ли указана комната.';
 }
 $('move').onclick=edit;
 const capacityDialog=$('capacityDialog'), resizeForm=$('resizeForm');
@@ -302,7 +302,7 @@ function renderProfile(){
   }
   $('myWing').textContent=m.wing;$('myFloor').textContent=Math.floor(m.num/100);$('myRoom').textContent=m.num+m.side;
   const occupied=1+state.neighbors.filter(p=>p.wing===m.wing&&p.num===m.num&&p.side===m.side).length;
-  $('occupancy').textContent='Занято мест: '+occupied+' из '+m.capacity;
+  $('occupancy').textContent='Занято '+occupancyRatio(occupied,m.capacity);
 }
 function chips(container,values,current,choose){
   container.replaceChildren();
@@ -312,7 +312,7 @@ function chips(container,values,current,choose){
   }
 }
 async function loadWing(value){
-  const version=++browseVersion;wing=value;rooms=[]; $('totals').hidden=true;
+  const version=++browseVersion;wing=value;rooms=[]; $('totals').hidden=true; $('occupancyNote').hidden=true;
   chips($('browseWing'),['A','B','C','D','E'],wing,loadWing);
   $('browseFloor').replaceChildren();$('roomList').replaceChildren();$('browseNote').textContent='Загрузка…';
   try{
@@ -324,20 +324,27 @@ async function loadWing(value){
   }catch(e){if(version===browseVersion)$('browseNote').textContent=e.message;}
 }
 const residentForms=new Intl.PluralRules('ru');
-function displayTotal(prefix,label,count){
+function occupancyRatio(occupied,capacity){
+  return occupied+'/'+capacity;
+}
+function totalOccupancy(items){
+  const occupied=items.reduce((sum,room)=>sum+room.occupied,0);
+  const capacity=items.reduce((sum,room)=>sum+room.capacity,0);
+  return occupancyRatio(occupied,capacity);
+}
+function displayTotal(prefix,label,items){
   $(prefix+'Label').textContent=label;
-  $(prefix+'Count').textContent=count;
-  $(prefix+'Unit').textContent=({one:'жилец',few:'жильца',many:'жильцов'})[residentForms.select(count)];
+  $(prefix+'Count').textContent=totalOccupancy(items);
 }
 function renderRooms(){
   chips($('browseFloor'),[...new Set(rooms.map(r=>Math.floor(r.num/100)))],floor,f=>{floor=f;renderRooms();reveal($('roomList'));});
   $('roomList').replaceChildren();
   if(!rooms.length)return;
   const floorRooms=rooms.filter(room=>Math.floor(room.num/100)===floor);
-  const occupants=items=>items.reduce((sum,room)=>sum+room.occupied,0);
-  displayTotal('wing','Корпус '+wing,occupants(rooms));
-  displayTotal('floor','Этаж '+floor,occupants(floorRooms));
+  displayTotal('wing','Корпус '+wing,rooms);
+  displayTotal('floor','Этаж '+floor,floorRooms);
   $('totals').hidden=false;
+  $('occupancyNote').hidden=false;
   const blocks=new Map();
   for(const room of floorRooms){
     if(!blocks.has(room.num))blocks.set(room.num,[]);
@@ -345,22 +352,30 @@ function renderRooms(){
   }
   for(const [number,blockRooms] of blocks){
     const group=document.createElement('section'), heading=document.createElement('h3');
-    heading.className='blockHeading';heading.textContent='Блок '+number+' · '+occupants(blockRooms)+' чел.';
+    heading.className='blockHeading';
+    heading.append('Блок '+number+' ');
+    const blockCount=document.createElement('span');
+    blockCount.className='blockCount';
+    blockCount.textContent=totalOccupancy(blockRooms);
+    heading.append(blockCount);
     const preview=blockRooms.flatMap(room=>room.preview || []);
     if(preview.length)heading.append(avatarStack(preview));
     group.append(heading);
     for(const room of blockRooms){
       const card=document.createElement('button'), title=document.createElement('strong'), count=document.createElement('span');
-      card.className='roomCard';title.textContent='Комната '+room.num+room.side;count.textContent=room.occupied+' из '+room.capacity+'  ›';
+      card.className='roomCard';title.textContent='Комната '+room.num+room.side;count.textContent=occupancyRatio(room.occupied,room.capacity);
       card.append(title);
       if(room.preview?.length)card.append(avatarStack(room.preview));
-      card.append(count);card.onclick=()=>openRoom(room);group.append(card);
+      const arrow=document.createElement('span');
+      arrow.className='chevron';
+      arrow.setAttribute('aria-hidden','true');
+      card.append(count,arrow);card.onclick=()=>openRoom(room);group.append(card);
     }
     $('roomList').append(group);
   }
 }
 function renderRoomMeta(roomWing,room){
-  $('roomMeta').textContent='Корпус '+roomWing+' · Этаж '+Math.floor(room.num/100)+' · Занято '+room.occupied+' из '+room.capacity;
+  $('roomMeta').textContent='Корпус '+roomWing+' · Этаж '+Math.floor(room.num/100)+' · Занято '+occupancyRatio(room.occupied,room.capacity);
 }
 async function openRoom(room){
   const version=++roomVersion;
@@ -397,7 +412,25 @@ async function openRoom(room){
   }catch(e){if(version===roomVersion)list.textContent=e.message;}
 }
 $('backRoom').onclick=()=>showPage('explore');
-let adminPeople=[];
+let adminPeople=[], adminConflicts=[], adminTab='conflicts', adminLoading=false;
+function showAdminTab(tab){
+  adminTab=tab;
+  for(const [name,button,section] of [
+    ['conflicts',$('adminConflictsTab'),$('capacityConflicts')],
+    ['residents',$('adminResidentsTab'),$('adminResidents')]
+  ]){
+    const selected=tab===name;
+    button.classList.toggle('active',selected);
+    button.setAttribute('aria-pressed',String(selected));
+    section.hidden=!selected;
+  }
+}
+function updateAdminCounts(){
+  $('adminConflictsTab').textContent='Расхождения '+adminConflicts.length;
+  $('adminResidentsTab').textContent='Жильцы '+adminPeople.length;
+}
+$('adminConflictsTab').onclick=()=>showAdminTab('conflicts');
+$('adminResidentsTab').onclick=()=>showAdminTab('residents');
 function evictButton(resident,status,onEvicted){
   const button=document.createElement('button');
   button.className='link';button.textContent='Выселить';
@@ -411,6 +444,11 @@ function evictButton(resident,status,onEvicted){
       await api('evict',{id,wing,num,side});
       adminPeople=adminPeople.filter(person=>person.id!==id);
       renderAdmin();
+      const conflict=adminConflicts.find(group=>group.wing===wing && group.side===side && group.occupied?.[num]>0);
+      if(conflict){
+        conflict.occupied[num]--;
+        renderConflicts();
+      }
       onEvicted?.();
       status.textContent=resident.name+' больше не в комнате '+room+'.';
       state=await api('state');
@@ -422,59 +460,108 @@ function evictButton(resident,status,onEvicted){
 function renderAdmin(){
   const list=$('adminList'), query=$('adminSearch').value.trim().toLowerCase();
   list.replaceChildren();
+  updateAdminCounts();
   for(const resident of adminPeople){
-    const room=resident.wing+' · '+resident.num+resident.side;
-    const label=resident.name+' · '+room+' · '+resident.id;
-    if(!label.toLowerCase().includes(query))continue;
-    const row=document.createElement('div'), info=document.createElement('span');
-    row.className='sectionHead';info.textContent=label;
+    const room=resident.num+resident.side;
+    const searchText=[resident.name,resident.id,resident.wing+room,resident.wing+' '+room].join(' ').toLowerCase();
+    if(!searchText.includes(query))continue;
+    const row=document.createElement('div'), info=document.createElement('div');
+    const name=document.createElement('strong'), address=document.createElement('small');
+    row.className='adminResident';
+    name.textContent=resident.name;
+    address.textContent='Корпус '+resident.wing+' · '+room+' · ID '+resident.id;
+    info.append(name,address);
     row.append(info,evictButton(resident,$('adminStatus')));list.append(row);
   }
-  if(!list.childElementCount)list.textContent='Жильцов не найдено.';
+  if(!list.childElementCount){
+    const empty=document.createElement('p');
+    empty.className='empty';
+    empty.textContent=query?'Жильцов не найдено.':'Зарегистрированных жильцов пока нет.';
+    list.append(empty);
+  }
 }
-function renderConflicts(groups){
-  const panel=$('capacityConflicts');
-  panel.replaceChildren();
-  panel.hidden=!groups.length;
-  if(!groups.length)return;
-  const title=document.createElement('h3');
-  title.textContent='Расхождения во вместимости';
-  panel.append(title);
-  for(const group of groups){
+function renderConflicts(){
+  const list=$('conflictList');
+  list.replaceChildren();
+  updateAdminCounts();
+  $('conflictsHint').hidden=!adminConflicts.length;
+  if(!adminConflicts.length){
+    const empty=document.createElement('p');
+    empty.className='empty';
+    empty.textContent='Все расхождения разобраны.';
+    list.append(empty);
+    return;
+  }
+  for(const group of adminConflicts){
+    const {wing,num,side,reports,occupied}=group;
     const row=document.createElement('fieldset'), label=document.createElement('legend');
-    label.textContent='Корпус '+group.wing+' · '+group.reports.map(r=>r.num+group.side+' — '+r.capacity).join(', ');
-    row.append(label);
+    row.className='adminConflict';
+    const block=String(num%100).padStart(2,'0');
+    label.textContent='Корпус '+wing+' · блок '+block+' · комната '+side;
+    const values=document.createElement('dl');
+    values.className='adminReports';
+    for(const report of reports){
+      const cell=document.createElement('div');
+      const room=document.createElement('dt'), size=document.createElement('dd');
+      room.textContent=report.num+side;
+      size.textContent=occupancyRatio(occupied[report.num],report.capacity);
+      cell.append(room,size);
+      values.append(cell);
+    }
+    const actions=document.createElement('div'), message=document.createElement('p');
+    actions.className='adminCapacityActions';
+    message.className='adminFeedback';
+    message.setAttribute('role','status');
+    row.append(label,values,actions,message);
     for(const capacity of [2,3,4]){
       const button=document.createElement('button');
-      button.className='link';
+      button.type='button';
       button.textContent=capacity+' места';
       button.onclick=async()=>{
-        if(!window.confirm('Установить '+capacity+' места для этих комнат на всех этажах?'))return;
+        if(!window.confirm('Установить '+capacity+' места для комнат блока '+block+side+' на всех этажах корпуса '+wing+'?'))return;
         row.disabled=true;
+        message.textContent='Сохраняем…';
         try{
-          const result=await api('resolve-capacity',{...group,capacity});
-          renderConflicts(result.conflicts);
+          const result=await api('resolve-capacity',{wing,num,side,reports,capacity});
+          adminConflicts=result.conflicts;
+          renderConflicts();
           $('adminStatus').textContent='Вместимость синхронизирована.';
-          const fresh=await api('state');
-          state=fresh;
+          state=await api('state');
           if(state.me){dashboard();if(activePage==='profile')renderProfile();}
           else edit();
-        }catch(error){row.disabled=false;$('adminStatus').textContent=error.message;}
+        }catch(error){
+          row.disabled=false;
+          (row.isConnected?message:$('adminStatus')).textContent=error.message;
+        }
       };
-      row.append(button);
+      actions.append(button);
     }
-    panel.append(row);
+    list.append(row);
   }
 }
 $('adminSearch').oninput=renderAdmin;
-$('adminPanel').ontoggle=async()=>{
-  if(!$('adminPanel').open)return;
-  $('adminList').replaceChildren();$('adminStatus').textContent='Загрузка…';
+async function loadAdmin(){
+  if(adminLoading)return;
+  adminLoading=true;
+  $('adminSections').hidden=true;
+  $('adminRetry').hidden=true;
+  $('adminStatus').textContent='Загрузка…';
   try{
     const result=await api('admin-list');
     adminPeople=result.people;
-    renderConflicts(result.conflicts);
-    $('adminStatus').textContent='';renderAdmin();
-  }catch(error){$('adminStatus').textContent=error.message;}
+    adminConflicts=result.conflicts;
+    renderConflicts();
+    renderAdmin();
+    showAdminTab(adminTab);
+    $('adminStatus').textContent='';
+    $('adminSections').hidden=false;
+  }catch(error){
+    $('adminStatus').textContent=error.message;
+    $('adminRetry').hidden=false;
+  }finally{adminLoading=false;}
+}
+$('adminRetry').onclick=loadAdmin;
+$('adminPanel').ontoggle=()=>{
+  if($('adminPanel').open)loadAdmin();
 };
 init();

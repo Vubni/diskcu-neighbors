@@ -98,3 +98,80 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--action);outline-off
 .capacityActions {display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:18px}
 .capacityActions .primary {width:auto;margin:0}
 .capacityActions button:disabled {opacity:.55;cursor:wait}
+
+.totals {margin-bottom:6px}
+.totalCard strong {font-size:clamp(22px,6.6vw,36px);letter-spacing:-.035em}
+.totalCard > div,.totalCard small {display:revert}
+#occupancyNote {margin:0 2px 18px;font-size:12px}
+.blockCount,#roomList .roomCard,#roomMeta,#occupancy {font-variant-numeric:tabular-nums}
+.blockCount {color:var(--muted);font-size:13px;font-weight:600;letter-spacing:0}
+#roomList .roomCard .chevron {margin-inline:2px 0}
+
+#adminPanel {margin-top:24px;border:1px solid var(--line);border-radius:16px;background:var(--field)}
+#adminPanel > summary {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  min-height:48px;
+  padding:12px 15px;
+  list-style:none;
+  border-radius:16px;
+  font-weight:700;
+}
+#adminPanel > summary::-webkit-details-marker {display:none}
+#adminPanel[open] > summary {border-radius:16px 16px 0 0;border-bottom:1px solid var(--line)}
+#adminPanel[open] > summary .chevron {transform:rotate(135deg)}
+#adminPanel > summary:hover {background:var(--soft)}
+#adminPanel > summary:focus-visible {outline:2px solid var(--action);outline-offset:2px}
+.adminBody {padding:14px}
+#adminStatus {margin:0 0 12px;color:var(--muted);font-size:13px}
+#adminStatus:empty,.adminFeedback:empty {display:none}
+.adminTabs {margin:0 0 18px}
+.adminTabs button {min-height:44px;font:inherit;font-size:13px;font-weight:650}
+#conflictsTitle {margin:0 0 4px;font-size:16px;letter-spacing:-.015em}
+#conflictsHint {margin:0 0 12px;color:var(--muted);font-size:13px}
+.adminConflict {min-width:0;margin:0;padding:14px 0;border:0;border-bottom:1px solid var(--line)}
+.adminConflict:last-child {padding-bottom:0;border-bottom:0}
+.adminConflict legend {float:left;width:100%;margin-bottom:8px;padding:0;font-size:13px;font-weight:700}
+.adminReports {
+  clear:both;
+  display:grid;
+  grid-template-columns:repeat(4,minmax(0,1fr));
+  margin:0 0 8px;
+  padding:8px 0;
+  border-radius:10px;
+  background:var(--soft);
+}
+.adminReports > div {padding:0 4px;text-align:center}
+.adminReports > div + div {border-left:1px solid var(--line)}
+.adminReports dt {color:var(--muted);font-size:12px}
+.adminReports dd {margin:2px 0 0;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+.adminCapacityActions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.adminCapacityActions button {
+  min-height:44px;
+  padding:4px;
+  border:1px solid var(--line);
+  border-radius:10px;
+  background:var(--field);
+  color:var(--action);
+  font:inherit;
+  font-size:13px;
+  font-weight:650;
+  cursor:pointer;
+}
+.adminCapacityActions button:hover {background:var(--soft)}
+.adminCapacityActions button:disabled,.adminResident button:disabled {opacity:.55;cursor:wait}
+.adminFeedback {margin:8px 0 0;color:var(--muted);font-size:13px}
+#adminSearch {width:100%;margin:5px 0 6px}
+.adminResident {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) auto;
+  align-items:center;
+  gap:8px;
+  padding:7px 0;
+  border-bottom:1px solid var(--line);
+}
+.adminResident:last-child {border-bottom:0}
+.adminResident strong,.adminResident small {display:block;overflow-wrap:anywhere}
+.adminResident small {color:var(--muted);font-size:12px}
+.adminResident button {min-height:44px;margin:0}

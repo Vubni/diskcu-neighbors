@@ -86,14 +86,24 @@ def room_reports(db, wing, num, side):
 
 def conflicts(db):
     grouped = {}
-    for row in db.execute("SELECT * FROM rooms ORDER BY wing,num,side"):
+    rows = db.execute("""
+        SELECT r.wing, r.num, r.side, r.capacity, COUNT(p.id) AS occupied
+        FROM rooms r LEFT JOIN people p USING (wing,num,side)
+        GROUP BY r.wing,r.num,r.side
+        ORDER BY r.wing,r.num,r.side
+    """)
+    for row in rows:
         numbers = linked_numbers(row["num"])
         if len(numbers) > 1:
             key = row["wing"],numbers[0],row["side"]
-            grouped.setdefault(key, []).append(dict(num=row["num"], capacity=row["capacity"]))
-    return [dict(wing=wing,num=num,side=side,reports=reports)
-            for (wing,num,side),reports in grouped.items()
-            if len({r["capacity"] for r in reports}) > 1]
+            grouped.setdefault(key, []).append(row)
+    return [
+        dict(wing=wing, num=num, side=side,
+             reports=[dict(num=row["num"], capacity=row["capacity"]) for row in rows],
+             occupied={row["num"]: row["occupied"] for row in rows})
+        for (wing,num,side),rows in grouped.items()
+        if len({row["capacity"] for row in rows}) > 1
+    ]
 
 
 def api(db, route, data, user):
