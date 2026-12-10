@@ -326,16 +326,57 @@ async function openRoom(room){
   const version=++roomVersion;
   exploreScroll=window.scrollY;
   showPage('roomPage');window.scrollTo(0,0);$('roomTitle').textContent='Комната '+room.num+room.side;
-  $('roomMeta').textContent='Корпус '+wing+' · Этаж '+floor+' · Занято '+room.occupied+' из '+room.capacity;
   const list=$('roomPeople');list.textContent='Загрузка…';
+  const address={wing,num:room.num,side:room.side};
+  const meta='Корпус '+wing+' · Этаж '+floor+' · Занято ';
+  $('roomMeta').textContent=meta+room.occupied+' из '+room.capacity;
   try{
-    const {people}=await api('residents',{wing,num:room.num,side:room.side});if(version!==roomVersion)return;
-    list.replaceChildren();if(!people.length)list.textContent='Пока никто не зарегистрировался.';
-    for(const resident of people)person(resident,list);
+    let {people}=await api('residents',address);
+    if(version!==roomVersion)return;
+    const status=document.createElement('p');
+    status.setAttribute('role','status');
+    function renderResidents(){
+      list.replaceChildren();
+      if(!people.length)list.textContent='Пока никто не зарегистрировался.';
+      for(const resident of people){
+        person(resident,list);
+        if(state.admin)list.append(evictButton(resident,status,()=>{
+          people=people.filter(p=>p.id!==resident.id);
+          room.occupied=people.length;
+          room.preview=people.slice(0,3);
+          if(rooms.includes(room))renderRooms();
+          if(version===roomVersion)renderResidents();
+        }));
+      }
+      list.append(status);
+      $('roomMeta').textContent=meta+people.length+' из '+room.capacity;
+    }
+    renderResidents();
   }catch(e){if(version===roomVersion)list.textContent=e.message;}
 }
 $('backRoom').onclick=()=>showPage('explore');
 let adminPeople=[];
+function evictButton(resident,status,onEvicted){
+  const button=document.createElement('button');
+  button.className='link';button.textContent='Выселить';
+  button.setAttribute('aria-label','Выселить '+resident.name);
+  button.onclick=async()=>{
+    const {id,wing,num,side}=resident;
+    const room=wing+' · '+num+side;
+    if(!window.confirm('Выселить '+resident.name+' из комнаты '+room+'?'))return;
+    button.disabled=true;
+    try{
+      await api('evict',{id,wing,num,side});
+      adminPeople=adminPeople.filter(person=>person.id!==id);
+      renderAdmin();
+      onEvicted?.();
+      status.textContent=resident.name+' больше не в комнате '+room+'.';
+      state=await api('state');
+      if(state.me){dashboard();if(activePage==='profile')renderProfile();}else edit();
+    }catch(error){status.textContent=error.message;button.disabled=false;}
+  };
+  return button;
+}
 function renderAdmin(){
   const list=$('adminList'), query=$('adminSearch').value.trim().toLowerCase();
   list.replaceChildren();
@@ -343,21 +384,9 @@ function renderAdmin(){
     const room=resident.wing+' · '+resident.num+resident.side;
     const label=resident.name+' · '+room+' · '+resident.id;
     if(!label.toLowerCase().includes(query))continue;
-    const row=document.createElement('div'), info=document.createElement('span'), button=document.createElement('button');
-    row.className='sectionHead';info.textContent=label;button.className='link';button.textContent='Выселить';
-    button.onclick=async()=>{
-      if(!window.confirm('Выселить '+resident.name+' из комнаты '+room+'?'))return;
-      button.disabled=true;
-      try{
-        await api('evict',resident);
-        adminPeople=adminPeople.filter(person=>person.id!==resident.id);
-        renderAdmin();
-        $('adminStatus').textContent=resident.name+' больше не в комнате '+room+'.';
-        state=await api('state');
-        if(state.me){dashboard();if(activePage==='profile')renderProfile();}else edit();
-      }catch(error){$('adminStatus').textContent=error.message;button.disabled=false;}
-    };
-    row.append(info,button);list.append(row);
+    const row=document.createElement('div'), info=document.createElement('span');
+    row.className='sectionHead';info.textContent=label;
+    row.append(info,evictButton(resident,$('adminStatus')));list.append(row);
   }
   if(!list.childElementCount)list.textContent='Жильцов не найдено.';
 }
