@@ -50,7 +50,7 @@ def setup():
 
 def address(data):
     wing, num, side = (data.get(k) for k in ("wing","num","side"))
-    if wing not in ("A","B","C","D") or side not in ("a","b") or not re.fullmatch(r"[1-9][0-9]{2,3}", str(num)):
+    if wing not in ("A","B","C","D","E") or side not in ("a","b") or not re.fullmatch(r"[1-9][0-9]{2,3}", str(num)):
         raise Problem(400, "Проверь блок, номер и букву комнаты.")
     return wing, int(num), side
 

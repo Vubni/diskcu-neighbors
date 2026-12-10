@@ -11,7 +11,7 @@ function options(id, name, values) {
     span.textContent=value; label.append(radio,span); $(id).append(label);
   }
 }
-options('wings','wing',['A','B','C','D']); options('sides','side',['a','b']);
+options('wings','wing',['A','B','C','D','E']); options('sides','side',['a','b']);
 async function api(route, data={}) {
   const response = await fetch('/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'tma '+(tg?.initData||'')},body:JSON.stringify(data)});
   const result = await response.json();
