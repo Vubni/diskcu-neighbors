@@ -23,7 +23,7 @@ function resetCheck() {
   $('submit').firstChild.textContent='Продолжить '; $('status').textContent=demo?'Демо с вымышленными соседями':'';
 }
 function edit() {
-  resetCheck(); form.hidden=false; $('directory').hidden=true; $('cancel').hidden=!state.me;
+  showPage('form'); resetCheck(); form.hidden=false; $('directory').hidden=true; $('cancel').hidden=!state.me;
   if(state.me){form.elements.wing.value=state.me.wing; form.elements.side.value=state.me.side; $('num').value=state.me.num;}
 }
 form.oninput=e=>{if(e.target!==$('capacity')) resetCheck();};
@@ -36,11 +36,11 @@ form.onsubmit=async e=>{
       if(room.capacity===null){checked=true; $('capacityRow').hidden=false; $('capacity').required=true; $('capacity').focus(); $('submit').firstChild.textContent='Заселиться ';return;}
     }
     const result=await api('join',{...data,capacity:Number($('capacity').value)});
-    state=result; tab=0; dashboard();
+    state=result; tab=0; dashboard(); showPage('profile');
   } catch(err){$('status').textContent=err.message;} finally{$('submit').disabled=false;}
 };
 function dashboard(){
-  const m=state.me; $('visible').checked=Boolean(state.visible); form.hidden=true; $('directory').hidden=false;
+  const m=state.me; $('visible').checked=Boolean(state.visible); form.hidden=true; $('pages').hidden=false; if(!activePage || activePage==='form') showPage('directory');
   $('headline').textContent=m.wing+' · '+m.num+m.side;
   $('kicker').textContent='Твоя комната · этаж '+Math.floor(m.num/100);
   $('status').textContent=demo?'Демо с вымышленными соседями':'';
@@ -67,7 +67,7 @@ function person(p,target=$('list')){
   }
   target.append(row);
 }
-$('edit').onclick=edit; $('cancel').onclick=()=>{resetCheck();dashboard();};
+$('edit').onclick=edit; $('cancel').onclick=()=>{resetCheck();dashboard();showPage('profile');};
 async function init(){
   try{
     state=await api('state'); demo=state.demo; if(state.me) dashboard();else edit();
@@ -77,67 +77,97 @@ document.addEventListener('visibilitychange',async()=>{
   if(document.hidden||$('directory').hidden)return;
   try{const fresh=await api('state');if(!$('directory').hidden){state=fresh;dashboard();}}catch(e){$('status').textContent=e.message;}
 });
-init();
 
 const mediaTheme=window.matchMedia('(prefers-color-scheme: dark)');
 function applyTheme(){
-  const mode=$('theme').value;
+  const mode=themeMode;
+  for(const btn of themeButtons)btn.setAttribute('aria-pressed',String(btn.dataset.mode===mode));
   const dark=mode==='auto'?(tg?.initData?tg.colorScheme==='dark':mediaTheme.matches):mode==='dark';
   document.documentElement.dataset.theme=dark?'dark':'light';
   const chrome=dark?'#172520':'#f6f5ee';
   document.querySelector('meta[name=theme-color]').content=chrome;
   if(tg?.isVersionAtLeast?.('6.9')){tg.setHeaderColor(chrome);tg.setBackgroundColor(chrome);}
 }
-try{$('theme').value=localStorage.getItem('neighbors-theme')||'auto';}catch{}
-$('theme').onchange=()=>{try{localStorage.setItem('neighbors-theme',$('theme').value);}catch{} applyTheme();};
+const themeButtons=document.querySelectorAll('[data-mode]');
+let themeMode='auto';
+try{const saved=localStorage.getItem('neighbors-theme');if(['auto','light','dark'].includes(saved))themeMode=saved;}catch{}
+for(const btn of themeButtons) btn.onclick=()=>{
+  themeMode=btn.dataset.mode;
+  try{localStorage.setItem('neighbors-theme',themeMode);}catch{}
+  applyTheme();
+};
 mediaTheme.addEventListener('change',applyTheme);tg?.onEvent('themeChanged',applyTheme);applyTheme();
 
-const wingSelect=$('browseWing'), floorSelect=$('browseFloor');
-for(const wing of ['A','B','C','D','E']) wingSelect.add(new Option(wing,wing));
-let wingRooms=[], browseVersion=0, openedBefore=false;
-async function loadWing(){
-  const id=++browseVersion, previousFloor=floorSelect.value;
-  $('roomList').replaceChildren();floorSelect.replaceChildren();floorSelect.disabled=true;
-  $('browseNote').textContent='Загружаем комнаты…';
-  try{
-    const result=await api('browse',{wing:wingSelect.value});if(id!==browseVersion)return;
-    wingRooms=result.rooms;
-    const floors=[...new Set(wingRooms.map(r=>Math.floor(r.num/100)))];
-    floors.forEach(f=>floorSelect.add(new Option(f,f)));
-    const preferred=Number(previousFloor)||Math.floor(state.me.num/100);
-    if(floors.includes(preferred)) floorSelect.value=String(preferred);
-    floorSelect.disabled=!floors.length;
-    $('browseNote').textContent=floors.length?'':'В этом корпусе пока нет зарегистрированных комнат.';
-    renderRooms();
-  }catch(e){if(id===browseVersion)$('browseNote').textContent=e.message;}
+let activePage='', wing='',floor=0,rooms=[],browseVersion=0,roomVersion=0;
+function showPage(page){
+  activePage=page;
+  for(const id of ['form','directory','profile','explore','roomPage']) $(id).hidden=id!==page;
+  $('pages').hidden=page==='form';
+  document.querySelector('.hero').hidden=!['form','directory'].includes(page);
+  for(const button of $('pages').children){
+    const current=button.dataset.page===(page==='roomPage'?'explore':page);
+    if(current)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
+  }
+  if(page==='profile')renderProfile();
+  if(page==='explore')loadWing(wing||state.me.wing);
 }
-function renderRooms(){
-  $('roomList').replaceChildren();
-  for(const room of wingRooms.filter(r=>Math.floor(r.num/100)===Number(floorSelect.value))){
-    const box=document.createElement('details'), title=document.createElement('summary'), count=document.createElement('small'), residents=document.createElement('div');
-    title.textContent='Комната '+room.num+room.side;count.textContent=room.occupied+' из '+room.capacity;title.append(count);
-    box.className='room';box.append(title,residents);$('roomList').append(box);
-    box.ontoggle=async()=>{
-      if(!box.open)return;
-      residents.textContent='Загрузка…';
-      try{
-        const {people}=await api('residents',{wing:wingSelect.value,num:room.num,side:room.side});
-        residents.replaceChildren();
-        if(!people.length) residents.textContent=room.occupied?'Пока никто не открыл свой профиль для обзора.':'Пока никто не зарегистрировался.';
-        people.forEach(p=>person(p,residents));
-      }catch(e){residents.textContent=e.message;}
-    };
+for(const button of $('pages').children)button.onclick=()=>showPage(button.dataset.page);
+function renderProfile(){
+  const m=state.me;
+  $('myName').textContent=m.name;$('myHandle').textContent=m.username?'@'+m.username:'';
+  $('portrait').textContent=m.name.trim()[0]||'•';
+  if(m.photo?.startsWith('https://')){
+    const image=new Image();image.alt='';image.onload=()=>$('portrait').replaceChildren(image);image.src=m.photo;
+  }
+  $('myWing').textContent=m.wing;$('myFloor').textContent=Math.floor(m.num/100);$('myRoom').textContent=m.num+m.side;
+  const occupied=1+state.neighbors.filter(p=>p.wing===m.wing&&p.num===m.num&&p.side===m.side).length;
+  $('occupancy').textContent='Занято мест: '+occupied+' из '+m.capacity;
+  $('visible').checked=Boolean(state.visible);
+}
+function chips(container,values,current,choose){
+  container.replaceChildren();
+  for(const v of values){
+    const btn=document.createElement('button');btn.textContent=v;
+    btn.setAttribute('aria-pressed',String(v===current));btn.onclick=()=>choose(v);container.append(btn);
   }
 }
-$('explore').ontoggle=()=>{
-  if(!$('explore').open)return;
-  if(!openedBefore)wingSelect.value=state.me.wing;
-  openedBefore=true;loadWing();
-};
-wingSelect.onchange=loadWing;floorSelect.onchange=renderRooms;
+async function loadWing(value){
+  const version=++browseVersion;wing=value;rooms=[];
+  chips($('browseWing'),['A','B','C','D','E'],wing,loadWing);
+  $('browseFloor').replaceChildren();$('roomList').replaceChildren();$('browseNote').textContent='Загрузка…';
+  try{
+    const result=await api('browse',{wing});if(version!==browseVersion)return;
+    rooms=result.rooms;const floors=[...new Set(rooms.map(r=>Math.floor(r.num/100)))];
+    if(!floors.includes(floor))floor=floors.includes(Math.floor(state.me.num/100))?Math.floor(state.me.num/100):floors[0];
+    $('browseNote').textContent=rooms.length?'':'В корпусе пока нет зарегистрированных комнат.';
+    renderRooms();
+  }catch(e){if(version===browseVersion)$('browseNote').textContent=e.message;}
+}
+function renderRooms(){
+  chips($('browseFloor'),[...new Set(rooms.map(r=>Math.floor(r.num/100)))],floor,f=>{floor=f;renderRooms();});
+  $('roomList').replaceChildren();
+  for(const room of rooms.filter(r=>Math.floor(r.num/100)===floor)){
+    const card=document.createElement('button'), title=document.createElement('strong'), count=document.createElement('span');
+    card.className='roomCard';title.textContent='Комната '+room.num+room.side;count.textContent=room.occupied+' из '+room.capacity+'  ›';
+    card.append(title,count);card.onclick=()=>openRoom(room);$('roomList').append(card);
+  }
+}
+async function openRoom(room){
+  const version=++roomVersion;
+  showPage('roomPage');$('roomTitle').textContent='Комната '+room.num+room.side;
+  $('roomMeta').textContent='Корпус '+wing+' · Этаж '+floor+' · Занято '+room.occupied+' из '+room.capacity;
+  const list=$('roomPeople');list.textContent='Загрузка…';
+  try{
+    const {people}=await api('residents',{wing,num:room.num,side:room.side});if(version!==roomVersion)return;
+    list.replaceChildren();if(!people.length)list.textContent=room.occupied?'Пока никто не открыл свой профиль для обзора.':'Пока никто не зарегистрировался.';
+    for(const resident of people)person(resident,list);
+  }catch(e){if(version===roomVersion)list.textContent=e.message;}
+}
+$('backRoom').onclick=()=>showPage('explore');
 $('visible').onchange=async e=>{
-  const checkbox=e.target, next=checkbox.checked; checkbox.disabled=true;
-  try{const r=await api('visibility',{visible:next});state.visible=r.visible;renderRooms();}
-  catch(err){checkbox.checked=!next;$('browseNote').textContent=err.message;}
+  const checkbox=e.target, next=checkbox.checked;checkbox.disabled=true;
+  try{const r=await api('visibility',{visible:next});state.visible=r.visible;}
+  catch(err){checkbox.checked=!next;$('status').textContent=err.message;}
   finally{checkbox.disabled=false;}
 };
+init();

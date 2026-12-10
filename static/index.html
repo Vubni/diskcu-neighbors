@@ -2,7 +2,7 @@
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f6f5ee"><title>Соседи · Диск</title>
 <link rel="stylesheet" href="/style.css"><script defer src="https://telegram.org/js/telegram-web-app.js"></script><script defer src="/app.js"></script></head>
-<body><main><header><span class="logo" aria-hidden="true">⌂</span><strong>соседи<span>.</span></strong><small>Диск</small><select id="theme" aria-label="Цветовая тема"><option value="auto">Автотема</option><option value="dark">Тёмная</option><option value="light">Светлая</option></select></header>
+<body><main><header><span class="logo" aria-hidden="true">⌂</span><strong>соседи<span>.</span></strong><small>Диск</small><div class="themeRail" role="group" aria-label="Тема оформления"><button type="button" data-mode="light" title="Светлая тема" aria-label="Светлая тема">☼</button><button type="button" data-mode="auto" title="Автоматическая тема" aria-label="Автоматическая тема">◐</button><button type="button" data-mode="dark" title="Тёмная тема" aria-label="Тёмная тема">☾</button></div></header>
 <section class="hero"><div class="building" aria-hidden="true"><i></i><i></i><i></i></div><div class="heroText"><p id="kicker">Общежитие</p><h1 id="headline">Кто живёт<br>рядом?</h1></div></section>
 <p id="status" role="status">Загрузка…</p>
 <form id="form" hidden><h2>Твоя комната</h2><fieldset><legend>Блок</legend><div class="choices" id="wings"></div></fieldset>
@@ -11,10 +11,15 @@
 <label id="capacityRow" hidden>На сколько человек комната?<input id="capacity" type="number" min="1" max="99" placeholder="Например, 2"></label>
 <p class="hint">После регистрации соседи увидят твою комнату и профиль Telegram.</p>
 <button class="primary" id="submit">Продолжить <b>↗</b></button><button type="button" class="link" id="cancel" hidden>Отмена</button></form>
-<section id="directory" hidden><div class="sectionHead"><h2>Мои соседи</h2><button class="link" id="edit">Сменить комнату</button></div><div id="tabs" class="tabs"></div><div id="list"></div>
-<details id="explore"><summary>По общежитию</summary>
-<div class="columns"><label>Корпус<select id="browseWing"></select></label><label>Этаж<select id="browseFloor"></select></label></div>
-<p id="browseNote" role="status"></p><div id="roomList"></div>
-<label class="privacy"><input type="checkbox" id="visible"> Показывать мой профиль в обзоре общежития</label>
-</details></section>
+<nav id="pages" aria-label="Разделы" hidden><button data-page="directory">Соседи</button><button data-page="explore">Общежитие</button><button data-page="profile">Профиль</button></nav>
+<section id="directory" hidden><h2>Мои соседи</h2><div id="tabs" class="tabs"></div><div id="list"></div></section>
+<section id="profile" class="page" hidden><h2>Мой профиль</h2>
+<div class="identity"><span id="portrait" class="avatar"></span><div><strong id="myName"></strong><small id="myHandle"></small></div></div>
+<div class="facts"><div><small>Корпус</small><strong id="myWing"></strong></div><div><small>Этаж</small><strong id="myFloor"></strong></div><div><small>Комната</small><strong id="myRoom"></strong></div></div>
+<div class="sectionHead"><span id="occupancy"></span><button class="link" id="edit">Сменить комнату</button></div>
+<label class="privacy"><span>Показывать мой профиль в обзоре общежития</span><input type="checkbox" role="switch" id="visible"></label>
+</section>
+<section id="explore" class="page" hidden><h2>По общежитию</h2><fieldset><legend>Корпус</legend><div class="chips" id="browseWing"></div></fieldset><fieldset><legend>Этаж</legend><div class="chips" id="browseFloor"></div></fieldset>
+<p id="browseNote" role="status"></p><div id="roomList"></div></section>
+<section id="roomPage" class="page" hidden><button class="link" id="backRoom">← К комнатам</button><h2 id="roomTitle"></h2><p id="roomMeta"></p><div id="roomPeople"></div></section>
 </main></body></html>
