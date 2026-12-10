@@ -1,0 +1,26 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "files": [
+          "references/Интерактивная карта корпуса A.html"
+        ],
+        "createdAt": "2026-12-10T20:03:23.362Z",
+        "reason": "Agent: standalone map reference preserves the application font stack and falls back to native fonts without bundling Inter."
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "references/Интерактивная карта корпуса A.html"
+        ],
+        "createdAt": "2026-12-10T20:03:23.379Z",
+        "reason": "Agent: this standalone map reference uses a paper-toned preview surround and grid as part of its light map presentation, with a matching dark variant."
+      }
+    ]
+  }
+}
