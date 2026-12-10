@@ -49,3 +49,5 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--action);outline-off
 /* A single lit window echoes the bot avatar. */
 .building i:nth-child(2){position:relative}
 .building i:nth-child(2)::after{content:"";position:absolute;left:2px;bottom:40px;width:7px;height:13px;background:#ff6047}
+
+.overflowNotice{padding:16px;border:1px solid;border-radius:16px;margin:12px 0}.overflowNotice p{margin:5px 0;font-size:14px}.overflowNotice .link{margin-right:12px}.overflowNotice form{padding:8px 0}.overflowNotice .primary{margin-top:8px}

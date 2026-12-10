@@ -44,6 +44,7 @@ def setup():
         CREATE INDEX IF NOT EXISTS residents_room ON people(wing,num,side);
         CREATE INDEX IF NOT EXISTS residents_floor ON people((num/100));
         """)
+        db.execute("UPDATE rooms SET capacity=4 WHERE capacity>4")
         if DEMO:
             for uid, name, wing, num, side in [
                 (2,"Саша Миронова","A",302,"a"), (3,"Миша Ким","A",302,"b"),
@@ -58,6 +59,13 @@ def address(data):
     if wing not in ("A","B","C","D","E") or side not in ("a","b") or not re.fullmatch(r"[1-9][0-9]{2,3}", str(num)):
         raise Problem(400, "Проверь корпус, номер блока и букву комнаты.")
     return wing, int(num), side
+
+
+def room_capacity(data):
+    capacity = data.get("capacity")
+    if type(capacity) != int or not 1 <= capacity <= 4:
+        raise Problem(400,"Укажи вместимость комнаты от 1 до 4.")
+    return capacity
 
 
 def api(db, route, data, user):
@@ -78,7 +86,7 @@ def api(db, route, data, user):
                              FROM rooms r LEFT JOIN people p USING(wing,num,side)
                              WHERE r.wing=? GROUP BY r.num,r.side ORDER BY r.num,r.side""",(wing,))
         return {"rooms":[dict(r) for r in rows]}
-    if route == "join":
+    if route in ("join","resize"):
         db.execute("BEGIN IMMEDIATE")
     if route in ("lookup","join"):
         key = address(data)
@@ -86,16 +94,16 @@ def api(db, route, data, user):
         if route == "lookup":
             return {"capacity":room[0] if room else None}
         if not room:
-            capacity = data.get("capacity")
-            if type(capacity) != int or not 1 <= capacity <= 99:
-                raise Problem(400,"Укажи вместимость комнаты от 1 до 99.")
+            capacity = room_capacity(data)
             db.execute("INSERT INTO rooms VALUES (?,?,?,?)", (*key,capacity))
-        else:
-            occupied = db.execute("SELECT count(*) FROM people WHERE (wing,num,side)=(?,?,?) AND id!=?", (*key,uid)).fetchone()[0]
-            if occupied >= room[0]:
-                raise Problem(409,"Все места уже заняты. Проверь номер комнаты.")
         db.execute("""INSERT INTO people VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
                     wing=excluded.wing,num=excluded.num,side=excluded.side""", (uid,*profile,*key))
+    elif route == "resize":
+        key = address(data)
+        resident = db.execute("SELECT 1 FROM people WHERE id=? AND (wing,num,side)=(?,?,?)", (uid,*key)).fetchone()
+        if not resident:
+            raise Problem(403,"Можно изменить вместимость только своей комнаты.")
+        db.execute("UPDATE rooms SET capacity=? WHERE (wing,num,side)=(?,?,?)",(room_capacity(data),*key))
     elif route != "state":
         raise Problem(404,"Страница не найдена.")
     old = db.execute("SELECT name,username,photo FROM people WHERE id=?", (uid,)).fetchone()

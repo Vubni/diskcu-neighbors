@@ -53,6 +53,7 @@ form.onsubmit=async e=>{
 };
 function dashboard(){
   const m=state.me; form.hidden=true; $('pages').hidden=false; if(!activePage || activePage==='form') showPage('directory');
+  updateOverflow();
   $('headline').textContent=m.wing+' · '+m.num+m.side;
   $('kicker').textContent='Твоя комната · этаж '+Math.floor(m.num/100);
   $('status').textContent=demo?'Демо с вымышленными соседями':'';
@@ -183,10 +184,32 @@ function showPage(page){
     if(current)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
   }
   if(previous && page!==previous)reveal($(page),previous==='roomPage'?-1:1);
+  updateOverflow();
   if(page==='profile')renderProfile();
   if(page==='explore')loadWing(wing||state.me.wing);
 }
 for(const button of $('pages').children)button.onclick=()=>showPage(button.dataset.page);
+function updateOverflow(){
+  const m=state.me;
+  const occupied=m?1+state.neighbors.filter(p=>p.num===m.num&&p.side===m.side&&p.wing===m.wing).length:0;
+  $('overfull').hidden=!m || occupied<=m.capacity || !['directory','profile'].includes(activePage);
+  if($('overfull').hidden){$('resizeForm').hidden=true;return;}
+  $('overflowCount').textContent='Зарегистрировано: '+occupied+' · Мест: '+m.capacity+'. Проверь, правильно ли указана комната.';
+}
+$('move').onclick=edit;
+$('resize').onclick=()=>{
+  $('resizeForm').hidden=!$('resizeForm').hidden;
+  if(!$('resizeForm').hidden){$('newCapacity').value=state.me.capacity;$('newCapacity').focus();}
+};
+$('resizeForm').onsubmit=async event=>{
+  event.preventDefault();
+  const button=event.submitter;button.disabled=true;
+  const {wing,num,side}=state.me;
+  try{
+    state=await api('resize',{wing,num,side,capacity:Number($('newCapacity').value)});
+    $('resizeForm').hidden=true;dashboard();if(activePage==='profile')renderProfile();
+  }catch(err){$('status').textContent=err.message;}finally{button.disabled=false;}
+};
 function renderProfile(){
   const m=state.me;
   $('myName').textContent=m.name;$('myHandle').textContent=m.username?'@'+m.username:'';
