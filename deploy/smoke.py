@@ -1,0 +1,53 @@
+import json
+import subprocess
+import sys
+from os import environ
+from pathlib import Path
+from re import findall
+from tempfile import TemporaryDirectory
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def smoke():
+    with TemporaryDirectory() as directory:
+        # A wrapper reports the bound ephemeral port after the real server starts.
+        wrapper = """import runpy, http.server
+class Server(http.server.ThreadingHTTPServer):
+    def serve_forever(self):
+        print(self.server_port, flush=True)
+        super().serve_forever()
+http.server.ThreadingHTTPServer = Server
+runpy.run_module('server', run_name='__main__')
+"""
+        env = dict(environ, DEMO="0", BOT_TOKEN="ci-placeholder", ADMIN_TELEGRAM_ID="0",
+                   HOST="127.0.0.1", PORT="0", DATABASE=f"{directory}/rooms.sqlite3")
+        with subprocess.Popen([sys.executable, "-B", "-c", wrapper], cwd=ROOT, env=env,
+                              stdout=subprocess.PIPE, text=True) as server:
+            try:
+                address = f"http://127.0.0.1:{int(server.stdout.readline())}"
+                with urlopen(f"{address}/config", timeout=5) as response:
+                    assert response.status == 200 and json.load(response)["demo"] is False
+                with urlopen(address, timeout=5) as response:
+                    assets = findall(r'(?:src|href)="(/[^"]+\.(?:css|js))"', response.read().decode())
+                assert {asset.split(".")[0] for asset in assets} >= {"/app", "/map", "/style"}
+                for asset in assets:
+                    with urlopen(address + asset, timeout=5) as response:
+                        assert response.status == 200 and response.read(), asset
+                request = Request(f"{address}/api/state", b"{}", {"Content-Type": "application/json"})
+                try:
+                    urlopen(request, timeout=5).close()
+                except HTTPError as error:
+                    with error:
+                        assert error.code == 401
+                else:
+                    raise AssertionError("The production API accepted a request without Telegram auth")
+                print("HTTP, frontend assets and Telegram authorization check passed")
+            finally:
+                server.terminate()
+
+
+if __name__ == "__main__":
+    smoke()
