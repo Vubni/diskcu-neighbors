@@ -83,10 +83,21 @@ def api(db, route, data, user):
         wing = data.get("wing")
         if wing not in ("A","B","C","D","E"):
             raise Problem(400,"Выбери корпус.")
-        rows = db.execute("""SELECT r.num,r.side,r.capacity,count(p.id) AS occupied
+        rows = db.execute("""SELECT r.num,r.side,r.capacity,p.id,p.name,p.photo
                              FROM rooms r LEFT JOIN people p USING(wing,num,side)
-                             WHERE r.wing=? GROUP BY r.num,r.side ORDER BY r.num,r.side""",(wing,))
-        return {"rooms":[dict(r) for r in rows]}
+                             WHERE r.wing=? ORDER BY r.num,r.side,p.name,p.id""",(wing,))
+        rooms = {}
+        for row in rows:
+            key = row["num"], row["side"]
+            if key not in rooms:
+                rooms[key] = dict(num=row["num"], side=row["side"], capacity=row["capacity"],
+                                  occupied=0, preview=[])
+            room = rooms[key]
+            if row["id"] is not None:
+                room["occupied"] += 1
+                if len(room["preview"]) < 3:
+                    room["preview"].append({k:row[k] for k in ("id","name","photo")})
+        return {"rooms":list(rooms.values())}
     if route in ("join","resize"):
         db.execute("BEGIN IMMEDIATE")
     if route in ("lookup","join"):

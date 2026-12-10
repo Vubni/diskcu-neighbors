@@ -113,15 +113,19 @@ function avatar(p){
   }
   return node;
 }
-function neighborCard(title,people,open){
-  const button=document.createElement('button'), copy=document.createElement('div'), name=document.createElement('strong');
-  const total=document.createElement('small'), stack=document.createElement('span'), arrow=document.createElement('span');
-  button.className='roomCard neighborCard';name.textContent=title;
-  total.textContent=people.length+' '+({one:'сосед',few:'соседа',many:'соседей'})[residentForms.select(people.length)];
+function avatarStack(people){
+  const stack=document.createElement('span');
   stack.className='avatarStack';stack.setAttribute('aria-hidden','true');
   for(const p of people.slice(0,3))stack.append(avatar(p));
+  return stack;
+}
+function neighborCard(title,people,open){
+  const button=document.createElement('button'), copy=document.createElement('div'), name=document.createElement('strong');
+  const total=document.createElement('small'), arrow=document.createElement('span');
+  button.className='roomCard neighborCard';name.textContent=title;
+  total.textContent=people.length+' '+({one:'сосед',few:'соседа',many:'соседей'})[residentForms.select(people.length)];
   arrow.className='chevron';arrow.setAttribute('aria-hidden','true');
-  copy.append(name,total);button.append(copy,stack,arrow);button.onclick=open;$('list').append(button);
+  copy.append(name,total);button.append(copy,avatarStack(people),arrow);button.onclick=open;$('list').append(button);
 }
 function showNeighbors(people){
   if(people.length){people.forEach(p=>person(p));return;}
@@ -263,11 +267,15 @@ function renderRooms(){
   for(const [number,blockRooms] of blocks){
     const group=document.createElement('section'), heading=document.createElement('h3');
     heading.className='blockHeading';heading.textContent='Блок '+number+' · '+occupants(blockRooms)+' чел.';
+    const preview=blockRooms.flatMap(room=>room.preview || []);
+    if(preview.length)heading.append(avatarStack(preview));
     group.append(heading);
     for(const room of blockRooms){
       const card=document.createElement('button'), title=document.createElement('strong'), count=document.createElement('span');
       card.className='roomCard';title.textContent='Комната '+room.num+room.side;count.textContent=room.occupied+' из '+room.capacity+'  ›';
-      card.append(title,count);card.onclick=()=>openRoom(room);group.append(card);
+      card.append(title);
+      if(room.preview?.length)card.append(avatarStack(room.preview));
+      card.append(count);card.onclick=()=>openRoom(room);group.append(card);
     }
     $('roomList').append(group);
   }
