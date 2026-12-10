@@ -150,21 +150,24 @@ document.addEventListener('visibilitychange',async()=>{
 });
 
 const mediaTheme=window.matchMedia('(prefers-color-scheme: dark)');
+const themeButtons=document.querySelectorAll('[data-mode]');
+let themePreference=null;
+try{
+  const saved=localStorage.getItem('neighbors-theme');
+  if(saved==='light' || saved==='dark') themePreference=saved;
+}catch{}
 function applyTheme(){
-  const mode=themeMode;
+  const systemTheme=tg?.initData?tg.colorScheme:(mediaTheme.matches?'dark':'light');
+  const mode=themePreference || systemTheme;
   for(const btn of themeButtons)btn.setAttribute('aria-pressed',String(btn.dataset.mode===mode));
-  const dark=mode==='auto'?(tg?.initData?tg.colorScheme==='dark':mediaTheme.matches):mode==='dark';
-  document.documentElement.dataset.theme=dark?'dark':'light';
+  document.documentElement.dataset.theme=mode;
   const chrome=getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
   document.querySelector('meta[name=theme-color]').content=chrome;
   if(tg?.isVersionAtLeast?.('6.9')){tg.setHeaderColor(chrome);tg.setBackgroundColor(chrome);}
 }
-const themeButtons=document.querySelectorAll('[data-mode]');
-let themeMode='auto';
-try{const saved=localStorage.getItem('neighbors-theme');if(['auto','light','dark'].includes(saved))themeMode=saved;}catch{}
 for(const btn of themeButtons) btn.onclick=()=>{
-  themeMode=btn.dataset.mode;
-  try{localStorage.setItem('neighbors-theme',themeMode);}catch{}
+  themePreference=btn.dataset.mode;
+  try{localStorage.setItem('neighbors-theme',themePreference);}catch{}
   applyTheme();
 };
 mediaTheme.addEventListener('change',applyTheme);tg?.onEvent('themeChanged',applyTheme);applyTheme();
