@@ -13,3 +13,35 @@
 .totalCard small{font-size:13px}.floorTotal{background:#e2edcc;border-color:#bfcea7;color:#233c29}
 [data-theme=dark] .floorTotal{background:#304937;border-color:#47654d;color:#edf6df}
 #browseNote:empty{display:none}
+
+/* Surfaces and type are shared across the directory, registration and profile. */
+:root{--paper:#f6f5f0;--ink:#172e29;--green:#214d42;--field:#fffefa;--line:#d6dbd2;--muted:#51655c;--soft:#e9eee5;--shadow:0 2px 6px #15291e09}
+:root[data-theme=dark]{--paper:#192220;--ink:#f1f3eb;--green:#b9dcb3;--field:#242f2b;--line:#3a4942;--muted:#b7c8bc;--soft:#2c3a32;--shadow:none}
+body{font-family:"Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+header{margin-bottom:14px}header strong{letter-spacing:-.06em}header small{font-weight:550}
+#pages{margin:0 0 16px;padding:4px;background:var(--soft);border:0;border-radius:15px}
+#pages button{min-height:39px;border-radius:11px;font-size:14px;color:var(--muted)}
+#pages [aria-current=page]{background:var(--field);color:var(--ink);box-shadow:var(--shadow)}
+.hero,[data-theme=dark] .hero{background:linear-gradient(112deg,#183e35,#32634e);color:#f2f5e8;min-height:153px}
+.hero p{color:#d1e4ce;font-size:13px;font-weight:580}.hero h1{letter-spacing:-.06em}
+.building{opacity:.76;right:-20px}.building i{border-color:#638771;background-color:#638771}
+.page,#explore.page{padding-top:8px}h2{font-size:clamp(23px,5.4vw,27px);line-height:1.16;letter-spacing:-.045em}
+#tabs{gap:6px;margin:12px 0 15px}
+.tabs button{border-radius:24px;padding:9px 3px;font-size:13px;font-weight:600}
+.countBadge{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 3px;border-radius:8px;background:var(--soft);color:var(--muted);font:600 11px/1 system-ui;font-variant-numeric:tabular-nums}
+.active .countBadge{background:#ffffff30;color:inherit}[data-theme=dark] .active .countBadge{background:#183c3020}
+.roomCard,.person,.identity,.totalCard{box-shadow:var(--shadow)}
+.roomCard,.person{background:var(--field);border:1px solid var(--line);border-radius:16px;margin:0 0 8px;padding:13px 15px}
+.neighborCard{min-height:70px;gap:8px}.neighborCard strong,.person strong{font-size:16px;letter-spacing:-.022em}.neighborCard small,.person small,.identity small,.facts small{display:block;color:var(--muted);font-size:13px}
+.avatarStack{display:flex;margin-left:auto;align-items:center;padding-left:7px}
+.avatar,.avatarStack .avatar{background:#ccddce;color:#214b36}
+.avatar[data-tint="1"]{background:#ead3c6;color:#633f2c}.avatar[data-tint="2"]{background:#d9d4eb;color:#473b65}.avatar[data-tint="3"]{background:#c9dce6;color:#2b4959}
+.avatarStack .avatar{margin-left:-7px;border:2px solid var(--field);width:29px;height:29px;border-radius:50%;font:650 10px/1 system-ui}
+.avatarStack .avatar[data-tint]{background-color:revert-layer}
+.chevron{width:7px;height:7px;flex:none;border:solid var(--muted);border-width:1.5px 1.5px 0 0;transform:rotate(45deg);margin:0 3px 0 6px}
+.person>.avatar{border-radius:50%;font-size:14px}.identity{border:1px solid var(--line);background:var(--field)}.empty{background:var(--soft);border:0}
+button:focus-visible,a:focus-visible{outline:2px solid var(--green);outline-offset:3px}
+@media (prefers-reduced-motion:no-preference){
+  body,.roomCard,.person,.totalCard,.identity,#pages,.chips button,.choices span,.themeRail,.tabs button,#pages button{transition:background-color .17s,color .17s,border-color .17s,transform .13s ease-out}
+  button:active,.person[href]:active,.choices label:active span{transform:scale(.975)}
+}

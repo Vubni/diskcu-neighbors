@@ -3,6 +3,7 @@
 <meta name="theme-color" content="#f6f5ee"><title>Соседи · Диск</title>
 <link rel="stylesheet" href="/style.css"><script defer src="https://telegram.org/js/telegram-web-app.js"></script><script defer src="/app.js"></script></head>
 <body><main><header><span class="logo" aria-hidden="true">⌂</span><strong>соседи<span>.</span></strong><small>Диск</small><div class="themeRail" role="group" aria-label="Тема оформления"><button type="button" data-mode="light" title="Светлая тема" aria-label="Светлая тема">☼</button><button type="button" data-mode="auto" title="Автоматическая тема" aria-label="Автоматическая тема">◐</button><button type="button" data-mode="dark" title="Тёмная тема" aria-label="Тёмная тема">☾</button></div></header>
+<nav id="pages" aria-label="Разделы" hidden><button data-page="directory">Соседи</button><button data-page="explore">Общежитие</button><button data-page="profile">Профиль</button></nav>
 <section class="hero"><div class="building" aria-hidden="true"><i></i><i></i><i></i></div><div class="heroText"><p id="kicker">Общежитие</p><h1 id="headline">Кто живёт<br>рядом?</h1></div></section>
 <p id="status" role="status">Загрузка…</p>
 <form id="form" hidden><h2>Твоя комната</h2><fieldset><legend>Корпус</legend><div class="choices" id="wings"></div></fieldset>
@@ -11,7 +12,7 @@
 <label id="capacityRow" hidden>На сколько человек комната?<input id="capacity" type="number" min="1" max="99" placeholder="Например, 2"></label>
 <p class="hint">После регистрации все жильцы в мини-аппке смогут увидеть твою комнату и профиль Telegram.</p>
 <button class="primary" id="submit">Продолжить <b>↗</b></button><button type="button" class="link" id="cancel" hidden>Отмена</button></form>
-<nav id="pages" aria-label="Разделы" hidden><button data-page="directory">Соседи</button><button data-page="explore">Общежитие</button><button data-page="profile">Профиль</button></nav>
+
 <section id="directory" hidden><h2>Мои соседи</h2><div id="tabs" class="tabs"></div><div id="list"></div></section>
 <section id="profile" class="page" hidden><h2>Мой профиль</h2>
 <div class="identity"><span id="portrait" class="avatar"></span><div><strong id="myName"></strong><small id="myHandle"></small></div></div>

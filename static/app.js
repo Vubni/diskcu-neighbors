@@ -4,6 +4,17 @@ tg?.ready();
 tg?.expand();
 let demo = false, state = {me:null,neighbors:[]}, checked = false, version = 0, tab = 0;
 let selectedBlock=null, selectedSide=null;
+const reducedMotion=window.matchMedia('(prefers-reduced-motion: reduce)');
+let pointerNavigation=false;
+document.addEventListener('pointerdown',()=>{pointerNavigation=true;},true);
+document.addEventListener('keydown',()=>{pointerNavigation=false;},true);
+function reveal(element,direction=1){
+  if(!pointerNavigation || reducedMotion.matches || !element.animate)return;
+  element.getAnimations().forEach(animation=>animation.cancel());
+  element.animate([{opacity:.5,transform:'translateX('+direction*7+'px)'},{opacity:1,transform:'translateX(0)'}],
+    {duration:170,easing:'cubic-bezier(.2,.8,.2,1)'});
+}
+function changeNeighbors(direction=1){dashboard();reveal($('list'),direction);}
 const form = $('form');
 function options(id, name, values) {
   for (const [i,value] of values.entries()) {
@@ -51,10 +62,10 @@ function dashboard(){
   $('tabs').replaceChildren(); $('list').replaceChildren();
   ['Комната','Блок','Этаж'].forEach((label,i)=>{
     const btn=document.createElement('button');
-    btn.textContent=label+' · '+groups[i].length;
+    const badge=document.createElement('span');badge.className='countBadge';badge.textContent=groups[i].length;btn.append(label+' ',badge);
     btn.classList.toggle('active',tab===i);
     btn.setAttribute('aria-pressed',String(tab===i));
-    btn.onclick=()=>{tab=i;selectedBlock=null;selectedSide=null;dashboard();};
+    btn.onclick=()=>{const direction=i<tab?-1:1;tab=i;selectedBlock=null;selectedSide=null;changeNeighbors(direction);};
     $('tabs').append(btn);
   });
   const people=groups[tab];
@@ -65,7 +76,7 @@ function dashboard(){
   if(tab===2 && selectedBlock===null){
     const blocks=[...new Set(people.map(p=>p.num))].sort((a,b)=>a-b);
     for(const num of blocks){
-      neighborCard('Блок '+num,people.filter(p=>p.num===num).length,()=>{selectedBlock=num;dashboard();});
+      neighborCard('Блок '+num,people.filter(p=>p.num===num),()=>{selectedBlock=num;changeNeighbors();});
     }
     return;
   }
@@ -75,7 +86,7 @@ function dashboard(){
     const back=document.createElement('button');
     back.className='link';
     back.textContent=selectedSide!==null?'← К комнатам блока '+num:'← К блокам этажа';
-    back.onclick=()=>{if(selectedSide!==null)selectedSide=null;else selectedBlock=null;dashboard();};
+    back.onclick=()=>{if(selectedSide!==null)selectedSide=null;else selectedBlock=null;changeNeighbors(-1);};
     $('list').append(back);
   }
   if(selectedSide!==null){
@@ -86,14 +97,30 @@ function dashboard(){
     return;
   }
   for(const side of ['a','b']){
-    const count=residents.filter(p=>p.side===side).length;
-    if(count)neighborCard('Комната '+num+side,count,()=>{selectedSide=side;dashboard();});
+    const roommates=residents.filter(p=>p.side===side);
+    if(roommates.length)neighborCard('Комната '+num+side,roommates,()=>{selectedSide=side;changeNeighbors();});
   }
 }
-function neighborCard(title,count,open){
-  const button=document.createElement('button'), name=document.createElement('strong'), total=document.createElement('span');
-  button.className='roomCard';name.textContent=title;total.textContent=count+' чел.  ›';
-  button.append(name,total);button.onclick=open;$('list').append(button);
+function avatar(p){
+  const node=document.createElement('span');node.className='avatar';
+  node.setAttribute('aria-hidden','true');
+  node.dataset.tint=String(p.id%4);
+  node.textContent=p.name.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('');
+  if(p.photo?.startsWith('https://')){
+    const img=new Image();img.alt='';img.decoding='async';img.referrerPolicy='no-referrer';
+    img.onload=()=>node.replaceChildren(img);img.src=p.photo;
+  }
+  return node;
+}
+function neighborCard(title,people,open){
+  const button=document.createElement('button'), copy=document.createElement('div'), name=document.createElement('strong');
+  const total=document.createElement('small'), stack=document.createElement('span'), arrow=document.createElement('span');
+  button.className='roomCard neighborCard';name.textContent=title;
+  total.textContent=people.length+' '+({one:'сосед',few:'соседа',many:'соседей'})[residentForms.select(people.length)];
+  stack.className='avatarStack';stack.setAttribute('aria-hidden','true');
+  for(const p of people.slice(0,3))stack.append(avatar(p));
+  arrow.className='chevron';arrow.setAttribute('aria-hidden','true');
+  copy.append(name,total);button.append(copy,stack,arrow);button.onclick=open;$('list').append(button);
 }
 function showNeighbors(people){
   if(people.length){people.forEach(p=>person(p));return;}
@@ -101,9 +128,8 @@ function showNeighbors(people){
   empty.textContent='Здесь пока нет зарегистрированных соседей.';$('list').append(empty);
 }
 function person(p,target=$('list')){
-  const row=document.createElement(demo?'div':'a'), av=document.createElement('span'), info=document.createElement('div'), name=document.createElement('strong'), sub=document.createElement('small');
-  row.className='person'; av.className='avatar';av.textContent=p.name.trim()[0]||'•';
-  if(p.photo?.startsWith('https://')){const img=new Image();img.alt='';img.onerror=()=>img.remove();img.onload=()=>av.replaceChildren(img);img.src=p.photo;}
+  const row=document.createElement(demo?'div':'a'), av=avatar(p), info=document.createElement('div'), name=document.createElement('strong'), sub=document.createElement('small');
+  row.className='person';
   name.textContent=p.name;sub.textContent=p.wing+' · '+p.num+p.side+(p.username?' · @'+p.username:'');info.append(name,sub);row.append(av,info);
   if(!demo){
     row.href=p.username?'https://t.me/'+encodeURIComponent(p.username):'tg://user?id='+p.id;
@@ -129,7 +155,7 @@ function applyTheme(){
   for(const btn of themeButtons)btn.setAttribute('aria-pressed',String(btn.dataset.mode===mode));
   const dark=mode==='auto'?(tg?.initData?tg.colorScheme==='dark':mediaTheme.matches):mode==='dark';
   document.documentElement.dataset.theme=dark?'dark':'light';
-  const chrome=dark?'#172520':'#f6f5ee';
+  const chrome=dark?'#192220':'#f6f5f0';
   document.querySelector('meta[name=theme-color]').content=chrome;
   if(tg?.isVersionAtLeast?.('6.9')){tg.setHeaderColor(chrome);tg.setBackgroundColor(chrome);}
 }
@@ -145,7 +171,7 @@ mediaTheme.addEventListener('change',applyTheme);tg?.onEvent('themeChanged',appl
 
 let activePage='', wing='',floor=0,rooms=[],browseVersion=0,roomVersion=0;
 function showPage(page){
-  activePage=page;
+  const previous=activePage;activePage=page;
   for(const id of ['form','directory','profile','explore','roomPage']) $(id).hidden=id!==page;
   $('pages').hidden=page==='form';
   document.querySelector('.hero').hidden=!['form','directory'].includes(page);
@@ -153,6 +179,7 @@ function showPage(page){
     const current=button.dataset.page===(page==='roomPage'?'explore':page);
     if(current)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
   }
+  if(previous && page!==previous)reveal($(page),previous==='roomPage'?-1:1);
   if(page==='profile')renderProfile();
   if(page==='explore')loadWing(wing||state.me.wing);
 }
@@ -194,7 +221,7 @@ function displayTotal(prefix,label,count){
   $(prefix+'Unit').textContent=({one:'жилец',few:'жильца',many:'жильцов'})[residentForms.select(count)];
 }
 function renderRooms(){
-  chips($('browseFloor'),[...new Set(rooms.map(r=>Math.floor(r.num/100)))],floor,f=>{floor=f;renderRooms();});
+  chips($('browseFloor'),[...new Set(rooms.map(r=>Math.floor(r.num/100)))],floor,f=>{floor=f;renderRooms();reveal($('roomList'));});
   $('roomList').replaceChildren();
   if(!rooms.length)return;
   const floorRooms=rooms.filter(room=>Math.floor(room.num/100)===floor);
