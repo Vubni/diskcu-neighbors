@@ -17,6 +17,13 @@ function reveal(element,direction=1){
     {duration:170,easing:'cubic-bezier(.2,.8,.2,1)'});
 }
 function changeNeighbors(direction=1){dashboard();reveal($('list'),direction);}
+const neighborScroll = [];
+function openNeighbor(open){
+  neighborScroll.push(window.scrollY);
+  open();
+  changeNeighbors();
+  $('list').scrollIntoView({block:'start'});
+}
 const form = $('form');
 function options(id, name, values) {
   for (const [i,value] of values.entries()) {
@@ -78,7 +85,7 @@ form.onsubmit=async e=>{
       if(room.capacity===null){checked=true; $('capacityRow').hidden=false; $('capacity').required=true; $('capacity').focus(); $('submit').firstChild.textContent='Заселиться ';return;}
     }
     const result=await api('join',{...data,capacity:Number($('capacity').value)});
-    state=result; tab=0; dashboard(); showPage('profile');
+    state=result; tab=0; selectedBlock=null; selectedSide=null; neighborScroll.length=0; dashboard(); showPage('profile');
   } catch(err){$('status').textContent=err.message;} finally{$('submit').disabled=false;}
 };
 function dashboard(){
@@ -96,7 +103,7 @@ function dashboard(){
     const badge=document.createElement('span');badge.className='countBadge';badge.textContent=groups[i].length;btn.append(label+' ',badge);
     btn.classList.toggle('active',tab===i);
     btn.setAttribute('aria-pressed',String(tab===i));
-    btn.onclick=()=>{const direction=i<tab?-1:1;tab=i;selectedBlock=null;selectedSide=null;changeNeighbors(direction);};
+    btn.onclick=()=>{const direction=i<tab?-1:1;tab=i;neighborScroll.length=0;selectedBlock=null;selectedSide=null;changeNeighbors(direction);};
     $('tabs').append(btn);
   });
   const people=groups[tab];
@@ -107,7 +114,7 @@ function dashboard(){
   if(tab===2 && selectedBlock===null){
     const blocks=[...new Set(people.map(p=>p.num))].sort((a,b)=>a-b);
     for(const num of blocks){
-      neighborCard('Блок '+num,people.filter(p=>p.num===num),()=>{selectedBlock=num;changeNeighbors();});
+      neighborCard('Блок '+num,people.filter(p=>p.num===num),()=>{selectedBlock=num;});
     }
     return;
   }
@@ -117,7 +124,7 @@ function dashboard(){
     const back=document.createElement('button');
     back.className='link';
     back.textContent=selectedSide!==null?'← К комнатам блока '+num:'← К блокам этажа';
-    back.onclick=()=>{if(selectedSide!==null)selectedSide=null;else selectedBlock=null;changeNeighbors(-1);};
+    back.onclick=()=>{if(selectedSide!==null)selectedSide=null;else selectedBlock=null;changeNeighbors(-1);window.scrollTo(0,neighborScroll.pop() ?? 0);};
     $('list').append(back);
   }
   if(selectedSide!==null){
@@ -129,7 +136,7 @@ function dashboard(){
   }
   for(const side of ['a','b']){
     const roommates=residents.filter(p=>p.side===side);
-    if(roommates.length)neighborCard('Комната '+num+side,roommates,()=>{selectedSide=side;changeNeighbors();});
+    if(roommates.length)neighborCard('Комната '+num+side,roommates,()=>{selectedSide=side;});
   }
 }
 function avatar(p){
@@ -155,7 +162,7 @@ function neighborCard(title,people,open){
   button.className='roomCard neighborCard';name.textContent=title;
   total.textContent=people.length+' '+({one:'сосед',few:'соседа',many:'соседей'})[residentForms.select(people.length)];
   arrow.className='chevron';arrow.setAttribute('aria-hidden','true');
-  copy.append(name,total);button.append(copy,avatarStack(people),arrow);button.onclick=open;$('list').append(button);
+  copy.append(name,total);button.append(copy,avatarStack(people),arrow);button.onclick=()=>openNeighbor(open);$('list').append(button);
 }
 function showNeighbors(people){
   if(people.length){people.forEach(p=>person(p));return;}
@@ -208,6 +215,7 @@ for(const btn of themeButtons) btn.onclick=()=>{
 mediaTheme.addEventListener('change',applyTheme);tg?.onEvent('themeChanged',applyTheme);applyTheme();
 
 let activePage='', wing='',floor=0,rooms=[],browseVersion=0,roomVersion=0;
+let exploreScroll=0;
 function showPage(page){
   const previous=activePage;activePage=page;
   for(const id of ['form','directory','profile','explore','roomPage']) $(id).hidden=id!==page;
@@ -220,7 +228,10 @@ function showPage(page){
   if(previous && page!==previous)reveal($(page),previous==='roomPage'?-1:1);
   updateOverflow();
   if(page==='profile')renderProfile();
-  if(page==='explore')loadWing(wing||state.me.wing);
+  if(page==='explore'){
+    if(previous==='roomPage')window.scrollTo(0,exploreScroll);
+    else loadWing(wing||state.me.wing);
+  }
 }
 for(const button of $('pages').children)button.onclick=()=>showPage(button.dataset.page);
 function updateOverflow(){
@@ -312,7 +323,8 @@ function renderRooms(){
 }
 async function openRoom(room){
   const version=++roomVersion;
-  showPage('roomPage');$('roomTitle').textContent='Комната '+room.num+room.side;
+  exploreScroll=window.scrollY;
+  showPage('roomPage');window.scrollTo(0,0);$('roomTitle').textContent='Комната '+room.num+room.side;
   $('roomMeta').textContent='Корпус '+wing+' · Этаж '+floor+' · Занято '+room.occupied+' из '+room.capacity;
   const list=$('roomPeople');list.textContent='Загрузка…';
   try{
