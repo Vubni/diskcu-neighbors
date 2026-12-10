@@ -176,7 +176,7 @@ function chips(container,values,current,choose){
   }
 }
 async function loadWing(value){
-  const version=++browseVersion;wing=value;rooms=[];
+  const version=++browseVersion;wing=value;rooms=[]; $('totals').hidden=true;
   chips($('browseWing'),['A','B','C','D','E'],wing,loadWing);
   $('browseFloor').replaceChildren();$('roomList').replaceChildren();$('browseNote').textContent='Загрузка…';
   try{
@@ -187,13 +187,21 @@ async function loadWing(value){
     renderRooms();
   }catch(e){if(version===browseVersion)$('browseNote').textContent=e.message;}
 }
+const residentForms=new Intl.PluralRules('ru');
+function displayTotal(prefix,label,count){
+  $(prefix+'Label').textContent=label;
+  $(prefix+'Count').textContent=count;
+  $(prefix+'Unit').textContent=({one:'жилец',few:'жильца',many:'жильцов'})[residentForms.select(count)];
+}
 function renderRooms(){
   chips($('browseFloor'),[...new Set(rooms.map(r=>Math.floor(r.num/100)))],floor,f=>{floor=f;renderRooms();});
   $('roomList').replaceChildren();
   if(!rooms.length)return;
   const floorRooms=rooms.filter(room=>Math.floor(room.num/100)===floor);
   const occupants=items=>items.reduce((sum,room)=>sum+room.occupied,0);
-  $('browseNote').textContent='Корпус '+wing+' · '+occupants(rooms)+' чел.  /  Этаж '+floor+' · '+occupants(floorRooms)+' чел.';
+  displayTotal('wing','Корпус '+wing,occupants(rooms));
+  displayTotal('floor','Этаж '+floor,occupants(floorRooms));
+  $('totals').hidden=false;
   const blocks=new Map();
   for(const room of floorRooms){
     if(!blocks.has(room.num))blocks.set(room.num,[]);

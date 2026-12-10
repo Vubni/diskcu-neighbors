@@ -19,6 +19,9 @@
 <div class="sectionHead"><span id="occupancy"></span><button class="link" id="edit">Сменить комнату</button></div>
 </section>
 <section id="explore" class="page" hidden><h2>По общежитию</h2><fieldset><legend>Корпус</legend><div class="chips" id="browseWing"></div></fieldset><fieldset><legend>Этаж</legend><div class="chips" id="browseFloor"></div></fieldset>
-<p id="browseNote" role="status"></p><div id="roomList"></div></section>
+<p id="browseNote" role="status"></p><div id="totals" class="totals" hidden aria-live="polite">
+<div class="totalCard"><span id="wingLabel"></span><div><strong id="wingCount"></strong> <small id="wingUnit"></small></div></div>
+<div class="totalCard floorTotal"><span id="floorLabel"></span><div><strong id="floorCount"></strong> <small id="floorUnit"></small></div></div>
+</div><div id="roomList"></div></section>
 <section id="roomPage" class="page" hidden><button class="link" id="backRoom">← К комнатам</button><h2 id="roomTitle"></h2><p id="roomMeta"></p><div id="roomPeople"></div></section>
 </main></body></html>
