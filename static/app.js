@@ -239,25 +239,55 @@ function updateOverflow(){
   const m=state.me;
   const occupied=m?1+state.neighbors.filter(p=>p.num===m.num&&p.side===m.side&&p.wing===m.wing).length:0;
   $('overfull').hidden=demo || !m || occupied<=m.capacity || !['directory','profile'].includes(activePage);
-  if($('overfull').hidden){$('resizeForm').hidden=true;return;}
+  if($('overfull').hidden)return;
   $('overflowCount').textContent='Зарегистрировано: '+occupied+' · Мест: '+m.capacity+'. Проверь, правильно ли указана комната.';
 }
 $('move').onclick=edit;
-$('resize').onclick=()=>{
-  $('resizeForm').hidden=!$('resizeForm').hidden;
-  if(!$('resizeForm').hidden){$('newCapacity').value=state.me.capacity;$('newCapacity').focus();}
-};
-$('resizeForm').onsubmit=async event=>{
+const capacityDialog=$('capacityDialog'), resizeForm=$('resizeForm');
+const saveCapacity=$('saveCapacity'), cancelResize=$('cancelResize');
+options('capacityOptions','capacity',[2,3,4]);
+function openCapacityDialog(){
+  const m=state.me;
+  if(demo || !m)return;
+  $('capacityAddress').textContent='Корпус '+m.wing+' · Комната '+m.num+m.side;
+  $('capacityError').textContent='';
+  resizeForm.elements.capacity.value=String(m.capacity);
+  capacityDialog.showModal();
+  resizeForm.querySelector('input:checked')?.focus();
+}
+for(const button of document.querySelectorAll('[data-resize]'))button.onclick=openCapacityDialog;
+cancelResize.onclick=()=>capacityDialog.close();
+capacityDialog.addEventListener('cancel',event=>{
+  if(saveCapacity.disabled)event.preventDefault();
+});
+resizeForm.onsubmit=async event=>{
   event.preventDefault();
-  const button=event.submitter;button.disabled=true;
-  const {wing,num,side}=state.me;
+  if(saveCapacity.disabled)return;
+  const {wing:roomWing,num,side}=state.me;
+  const capacity=Number(resizeForm.elements.capacity.value);
+  const choices=$('capacityOptions').closest('fieldset');
+  saveCapacity.disabled=cancelResize.disabled=choices.disabled=true;
+  $('capacityError').textContent='';
   try{
-    state=await api('resize',{wing,num,side,capacity:Number($('newCapacity').value)});
-    $('resizeForm').hidden=true;dashboard();if(activePage==='profile')renderProfile();
-  }catch(err){$('status').textContent=err.message;}finally{button.disabled=false;}
+    state=await api('resize',{wing:roomWing,num,side,capacity});
+    const cachedRoom=wing===roomWing && rooms.find(room=>room.num===num && room.side===side);
+    if(cachedRoom){
+      cachedRoom.capacity=state.me.capacity;
+      renderRooms();
+      if(activePage==='roomPage')renderRoomMeta(roomWing,cachedRoom);
+    }
+    capacityDialog.close();
+    dashboard();
+    if(activePage==='profile')renderProfile();
+  }catch(error){
+    $('capacityError').textContent=error.message;
+  }finally{
+    saveCapacity.disabled=cancelResize.disabled=choices.disabled=false;
+  }
 };
 function renderProfile(){
   const m=state.me;
+  $('profileResize').hidden=demo;
   $('myName').textContent=m.name;$('myHandle').textContent=m.username?'@'+m.username:'';
   $('portrait').textContent=m.name.trim()[0]||'•';
   if(m.photo?.startsWith('https://')){
@@ -322,14 +352,18 @@ function renderRooms(){
     $('roomList').append(group);
   }
 }
+function renderRoomMeta(roomWing,room){
+  $('roomMeta').textContent='Корпус '+roomWing+' · Этаж '+Math.floor(room.num/100)+' · Занято '+room.occupied+' из '+room.capacity;
+}
 async function openRoom(room){
   const version=++roomVersion;
   exploreScroll=window.scrollY;
   showPage('roomPage');window.scrollTo(0,0);$('roomTitle').textContent='Комната '+room.num+room.side;
   const list=$('roomPeople');list.textContent='Загрузка…';
   const address={wing,num:room.num,side:room.side};
-  const meta='Корпус '+wing+' · Этаж '+floor+' · Занято ';
-  $('roomMeta').textContent=meta+room.occupied+' из '+room.capacity;
+  const m=state.me;
+  $('roomResize').hidden=demo || m.wing!==wing || m.num!==room.num || m.side!==room.side;
+  renderRoomMeta(address.wing,room);
   try{
     let {people}=await api('residents',address);
     if(version!==roomVersion)return;
@@ -349,7 +383,8 @@ async function openRoom(room){
         }));
       }
       list.append(status);
-      $('roomMeta').textContent=meta+people.length+' из '+room.capacity;
+      room.occupied=people.length;
+      renderRoomMeta(address.wing,room);
     }
     renderResidents();
   }catch(e){if(version===roomVersion)list.textContent=e.message;}

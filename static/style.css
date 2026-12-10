@@ -50,6 +50,51 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--action);outline-off
 .building i:nth-child(2){position:relative}
 .building i:nth-child(2)::after{content:"";position:absolute;left:2px;bottom:40px;width:7px;height:13px;background:#ff6047}
 
-.overflowNotice{padding:16px;border:1px solid;border-radius:16px;margin:12px 0}.overflowNotice p{margin:5px 0;font-size:14px}.overflowNotice .link{margin-right:12px}.overflowNotice form{padding:8px 0}.overflowNotice .primary{margin-top:8px}
+.overflowNotice{padding:16px;border:1px solid;border-radius:16px;margin:12px 0}.overflowNotice p{margin:5px 0;font-size:14px}.overflowNotice .link{margin-right:12px}
 
 .blockHeading{display:flex;align-items:center;gap:8px}.blockHeading .avatarStack{margin-left:0}#roomList .roomCard{gap:8px}#roomList .roomCard>span:last-child{white-space:nowrap}
+
+
+.capacityButton {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  width:100%;
+  min-height:46px;
+  margin-block:12px;
+  padding:10px 15px;
+  border:1px solid var(--line);
+  border-radius:14px;
+  background:var(--field);
+  color:var(--action);
+  box-shadow:var(--shadow);
+  line-height:1.3;
+  font-family:inherit;
+  font-size:15px;
+  font-weight:650;
+  text-align:left;
+  cursor:pointer;
+}
+.capacityButton:hover {background:var(--soft)}
+.capacityButton .chevron {border-color:currentColor}
+#capacityDialog {
+  width:min(400px, calc(100% - 32px));
+  padding:22px;
+  border:1px solid var(--line);
+  border-radius:22px;
+  background:var(--field);
+  color:var(--ink);
+  box-shadow:0 12px 44px #0004;
+}
+#capacityDialog::backdrop {background:#15131699}
+#capacityTitle {margin:0}
+#capacityAddress {margin:6px 0 16px;color:var(--muted)}
+#capacityOptions label {flex:1}
+#capacityOptions span {min-height:44px;text-align:center}
+#capacityOptions input:focus-visible + span {outline:2px solid var(--action);outline-offset:2px}
+#capacityError {margin:8px 0;color:var(--action)}
+#capacityError:empty {display:none}
+.capacityActions {display:flex;justify-content:flex-end;align-items:center;gap:12px;margin-top:18px}
+.capacityActions .primary {width:auto;margin:0}
+.capacityActions button:disabled {opacity:.55;cursor:wait}

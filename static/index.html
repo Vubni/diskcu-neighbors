@@ -7,8 +7,7 @@
 <section class="hero"><div class="building" aria-hidden="true"><i></i><i></i><i></i></div><div class="heroText"><p id="kicker">Общежитие</p><h1 id="headline">Кто живёт<br>рядом?</h1></div></section>
 <p id="status" role="status">Загрузка…</p>
 <aside id="overfull" class="floorTotal overflowNotice" hidden><strong>В комнате больше жильцов, чем мест</strong>
-<p id="overflowCount"></p><button class="link" id="resize">Изменить вместимость</button> <button class="link" id="move">Сменить свою комнату</button>
-<form id="resizeForm" hidden><label>Количество мест (2–4)<input id="newCapacity" type="number" min="2" max="4" required></label><button class="primary">Сохранить</button></form></aside>
+<p id="overflowCount"></p><button class="link" data-resize type="button">Изменить вместимость</button> <button class="link" id="move" type="button">Сменить свою комнату</button></aside>
 <form id="form" hidden><h2>Твоя комната</h2><fieldset><legend>Корпус</legend><div class="choices" id="wings"></div></fieldset>
 <div class="columns"><label>Номер блока<input id="num" inputmode="numeric" pattern="[1-9][0-9]{2,3}" placeholder="302" maxlength="4" required></label>
 <fieldset><legend>Комната</legend><div class="choices" id="sides"></div></fieldset></div>
@@ -20,15 +19,25 @@
 <section id="profile" class="page" hidden><h2>Мой профиль</h2>
 <div class="identity"><span id="portrait" class="avatar"></span><div><strong id="myName"></strong><small id="myHandle"></small></div></div>
 <div class="facts"><div><small>Корпус</small><strong id="myWing"></strong></div><div><small>Этаж</small><strong id="myFloor"></strong></div><div><small>Комната</small><strong id="myRoom"></strong></div></div>
-<div class="sectionHead"><span id="occupancy"></span><button class="link" id="edit">Сменить комнату</button></div>
+<div class="sectionHead"><span id="occupancy" aria-live="polite"></span><button class="link" id="edit">Сменить комнату</button></div>
+<button class="capacityButton" data-resize id="profileResize" type="button" hidden>Изменить вместимость <span class="chevron" aria-hidden="true"></span></button>
 </section>
 <section id="explore" class="page" hidden><h2>По общежитию</h2><fieldset><legend>Корпус</legend><div class="chips" id="browseWing"></div></fieldset><fieldset><legend>Этаж</legend><div class="chips" id="browseFloor"></div></fieldset>
 <p id="browseNote" role="status"></p><div id="totals" class="totals" hidden aria-live="polite">
 <div class="totalCard"><span id="wingLabel"></span><div><strong id="wingCount"></strong> <small id="wingUnit"></small></div></div>
 <div class="totalCard floorTotal"><span id="floorLabel"></span><div><strong id="floorCount"></strong> <small id="floorUnit"></small></div></div>
 </div><div id="roomList"></div></section>
-<section id="roomPage" class="page" hidden><button class="link" id="backRoom">← К комнатам</button><h2 id="roomTitle"></h2><p id="roomMeta"></p><div id="roomPeople"></div></section>
+<section id="roomPage" class="page" hidden><button class="link" id="backRoom">← К комнатам</button><h2 id="roomTitle"></h2><p id="roomMeta" aria-live="polite"></p><button class="capacityButton" data-resize id="roomResize" type="button" hidden>Изменить вместимость <span class="chevron" aria-hidden="true"></span></button><div id="roomPeople"></div></section>
 <details id="adminPanel" hidden><summary>Управление жильцами</summary>
 <label>Поиск по имени, ID или комнате<input type="search" id="adminSearch"></label>
 <p id="adminStatus" role="status"></p><div id="adminList"></div></details>
+<dialog id="capacityDialog" aria-labelledby="capacityTitle">
+<form id="resizeForm">
+<h2 id="capacityTitle">Вместимость комнаты</h2>
+<p id="capacityAddress"></p>
+<fieldset><legend>Количество мест</legend><div class="choices" id="capacityOptions"></div></fieldset>
+<p id="capacityError" role="status"></p>
+<div class="capacityActions"><button class="link" id="cancelResize" type="button">Отмена</button><button class="primary" id="saveCapacity" type="submit">Сохранить</button></div>
+</form>
+</dialog>
 </main></body></html>
