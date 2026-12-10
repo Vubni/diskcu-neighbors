@@ -101,7 +101,12 @@ def api(db, route, data, user):
             raise Problem(400,"Выбери корпус.")
         rows = db.execute("""SELECT r.num,r.side,r.capacity,p.id,p.name,p.photo
                              FROM rooms r LEFT JOIN people p USING(wing,num,side)
-                             WHERE r.wing=? AND r.num BETWEEN 200 AND 599
+                             WHERE r.wing=? AND (
+                                 r.num BETWEEN 201 AND 220 OR
+                                 r.num BETWEEN 301 AND 321 OR
+                                 r.num BETWEEN 401 AND 421 OR
+                                 r.num BETWEEN 501 AND 521
+                             )
                              ORDER BY r.num,r.side,p.name,p.id""",(wing,))
         rooms = {}
         for row in rows:
