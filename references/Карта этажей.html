@@ -1,0 +1,376 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Соседи · Карта этажей</title><style>
+*{box-sizing:border-box}body{margin:0;color:#282221;background:#eeeae6;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",Arial,sans-serif}button{font:inherit;color:inherit;cursor:pointer}button:focus-visible{outline:3px solid #5685cb;outline-offset:2px}main{max-width:760px;margin:auto;padding:28px 24px 98px}header,.row,.floors,.line,.person{display:flex;align-items:center}header{justify-content:space-between;border-bottom:1px solid #ccc5bf;padding-bottom:15px}header strong{font-size:28px;letter-spacing:-2px}header b{color:#ae3a28}.fine,small{font-size:12px;color:#716965}.row{justify-content:space-between;gap:12px}h1{font-size:clamp(34px,7vw,54px);line-height:1;letter-spacing:-.07em;margin:28px 0 22px}.floors{gap:4px;padding:4px;border:1px solid #cdc6bf;border-radius:20px;white-space:nowrap}.floors button,.zone{border:0;background:transparent;border-radius:18px;padding:5px 12px}.floors .on,.zone.on{background:#342d2a;color:white}.board{position:relative;background-color:#f9f7f2;background-image:radial-gradient(#d5d0c8 1px,transparent 1px);background-size:13px 13px;border:1px solid #c9c1b8;border-radius:20px;overflow:hidden}.boardhead{display:flex;justify-content:space-between;align-items:center;padding:15px 18px;font:600 11px/1.3 ui-monospace,monospace;letter-spacing:.08em}.zoom{border:1px solid #d5ccc3;border-radius:9px;background:#fff;padding:6px 10px}.scroll{overflow:auto}.drawing{position:relative;min-width:100%;aspect-ratio:2/1}.shell{position:absolute;background:#e6ded2;border:1.6px solid #7f746b}.cell{position:absolute;padding:0;border:1px solid #aea499;background:#f8f2e8;font:500 clamp(7px,1.3vw,11px) ui-monospace,monospace;display:grid;place-content:center}.cell.live{background:#f8d7c6;color:#702d1e}.cell.selected{background:#ae422d;color:white;border:2px solid #6f291b}.pins{position:absolute;display:flex;z-index:2;transform:translate(-50%,-88%)}.av{display:inline-grid;place-items:center;overflow:hidden;background:#d6b393;border:2px solid white;padding:0;border-radius:50%;width:41px;height:41px;box-shadow:0 1px 3px #31241d33}.av img{width:100%;height:100%;object-fit:cover}.pins .av{width:25px;height:25px;margin-left:-4px}.pins .av:hover{transform:translateY(-3px)}.legend{padding:10px 18px 16px;display:flex;gap:9px;align-items:center;font-size:12px;color:#645c56}.dot{display:inline-block;width:10px;height:10px;border-radius:3px;background:#eab69f}.card,dialog{background:#fffaf5;border:1px solid #d5cdc6;border-radius:19px;padding:20px}.card{margin-top:14px}.kicker{text-transform:uppercase;letter-spacing:.13em;font-size:10px;font-weight:700;color:#866354}h2{letter-spacing:-.05em;margin:3px 0 12px;font-size:28px}.person{width:100%;padding:9px 0;gap:12px;border:0;border-top:1px solid #e6ddd6;background:none;text-align:left}.person b,.person small{display:block}.arrow{margin-left:auto;color:#8b776a}.zones{display:flex;gap:5px;margin:12px 0}.zone{background:#e2dcd6;font-size:13px}.hall{display:grid;grid-template-columns:1fr 40px 1fr;gap:0;position:relative;padding:14px 0;background:linear-gradient(to right,transparent calc(50% - 17px),#d9d0c5 calc(50% - 17px),#d9d0c5 calc(50% + 17px),transparent calc(50% + 17px))}.door{background:#fffaf5;border:1px solid #d3c7ba;border-radius:12px;padding:12px;margin:5px;min-height:84px;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}.door>button:first-child{border:0;background:none;font:bold 22px/1.2 ui-monospace,monospace;padding:0}.door .av{width:34px;height:34px;margin:5px -5px 0 0}.door small{margin-top:4px}.halltitle{margin:14px 0 0}.mid{display:grid;place-items:center;color:#8b7968}.mid:after{content:"";height:16px;border-left:2px dashed #aa9b8c}dialog{width:min(370px,90vw);text-align:center;box-shadow:0 24px 80px #30211c33}dialog::backdrop{background:#251d185c}dialog .av{width:76px;height:76px}dialog button{background:#983923;color:white;border:0;border-radius:12px;padding:10px 20px}dialog p{margin:10px 0 20px}.note{margin:12px 2px;color:#746b65;font-size:12px}@media(max-width:520px){main{padding:18px 14px 90px}.drawing{min-width:510px}.pins .av{width:23px;height:23px}.cell{font-size:8px}.floors button{padding:5px 9px}.boardhead{padding:12px}.legend{padding:10px 12px}.row h1{font-size:34px}}
+.av{font-family:"Apple Color Emoji",sans-serif;font-size:23px}.pins .av{font-size:14px}.door .av{font-size:19px}dialog .av{font-size:44px}@media(max-width:520px){.drawing{min-width:100%;aspect-ratio:1.75}.cell{font-size:clamp(5px,1.65vw,8px)}.drawing[style]{aspect-ratio:2}.drawing[style] .cell{font-size:12px}}
+.proto-picker {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(10, 10, 10, 0.82);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
+  backdrop-filter: blur(12px) saturate(1.4);
+  box-shadow:
+    0 0 0 1px rgba(255, 255, 255, 0.08) inset,
+    0 8px 24px rgba(0, 0, 0, 0.24),
+    0 2px 6px rgba(0, 0, 0, 0.12);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 13px;
+  line-height: 1;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.proto-picker-highlight {
+  position: absolute;
+  top: 4px;
+  left: 0;
+  height: 28px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+/* The slide is enabled only after first paint (data-ready), so load doesn't animate. */
+.proto-picker[data-ready] .proto-picker-highlight {
+  transition:
+    transform 250ms cubic-bezier(0.23, 1, 0.32, 1),
+    width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .proto-picker[data-ready] .proto-picker-highlight { transition: none; }
+}
+
+.proto-picker-item {
+  position: relative; /* sits above the highlight */
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.55);
+  font: inherit;
+  cursor: pointer;
+  transition:
+    color 150ms ease-out,
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .proto-picker-item:hover {
+    color: rgba(255, 255, 255, 0.85);
+  }
+}
+
+.proto-picker-item:active {
+  transform: scale(0.97);
+}
+
+.proto-picker-item:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.4);
+  outline-offset: 2px;
+}
+
+.proto-picker-item[data-active] {
+  color: #fff;
+}
+
+.proto-picker-divider {
+  width: 1px;
+  height: 16px;
+  margin: 0 4px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.proto-picker-replay {
+  padding: 0 10px;
+  font-size: 14px;
+}
+
+.proto-picker[data-position="top"] {
+  bottom: auto;
+  top: 24px;
+}
+.newPlan{background:#f8f6f1}.newPlan .boardhead{color:#665c50}.boardhead span+span{font:13px -apple-system,sans-serif;letter-spacing:0}.floorplan{display:block;width:100%;padding:0 6px}.magnified{min-width:800px}.floorplan g{cursor:pointer;outline:none}.outline{fill:#fffdf9;stroke:#675f54;stroke-width:2}.partition{stroke:#d1c8b9;stroke-width:1.6}.opening{stroke:#e2dbce;stroke-width:3}.tag{fill:#fffdf9}.floorplan text{font:bold 17px -apple-system,sans-serif;text-anchor:middle;dominant-baseline:middle;fill:#433c34}.floorplan [aria-pressed=true] .outline,.floorplan [aria-pressed=true] .tag{fill:#b24831}.floorplan [aria-pressed=true] text{fill:white}.floorplan g:focus-visible .outline{stroke:#4274b8;stroke-width:4}.planTools,.detailHeading{display:flex;align-items:center;justify-content:space-between}.planTools{padding:10px 16px;font-size:12px;color:#6b6257}.planTools i{display:inline-block;width:10px;height:10px;background:#b24831;border-radius:2px}.blockDetail{margin:14px 0;background:#fffcf8;border:1px solid #d5cdc6;border-radius:18px;padding:18px}.detailHeading{margin-bottom:13px}.detailHeading h2{margin:0}.suite{display:grid;grid-template-columns:repeat(var(--count),1fr);border:3px solid #675f54;background:#f8efe2}.chamber{min-width:0;text-align:center;position:relative;padding:15px 3px 20px;border-bottom:2px solid #756b5e}.chamber+.chamber{border-left:2px solid #756b5e}.window{position:absolute;background:#fffdf9;width:34%;height:5px;border:1px solid #a69b8e;top:-4px;left:33%}.roomTitle{font-size:16px;font-weight:650;border:0;background:transparent;padding:4px}.residents{display:flex;align-items:center;justify-content:center;min-height:44px;gap:4px;flex-wrap:wrap}.residents .av{width:37px;height:37px;font-size:20px}.swing{position:absolute;bottom:-2px;right:13%;width:17px;height:17px;border-radius:0 100% 0 0;border-top:1px solid #ae9b87;border-left:2px solid #756b5e;border-bottom:3px solid #f8efe2}.chamber+.chamber .swing{right:auto;left:13%;transform:scaleX(-1)}.vestibule{grid-column:1/-1;background:#e8e1d6;text-align:center;padding:6px;color:#685d50;font-size:12px}.newPlan .zoom{font:12px -apple-system,sans-serif}.traced text{font:650 22px -apple-system,sans-serif}.traced .numberPlate{fill:#fffaf0;stroke:#cec2af;stroke-width:1}.traced [aria-pressed=true] .numberPlate{fill:#a6412b;stroke:#a6412b}.traced g:focus-visible .numberPlate{stroke:#49679e;stroke-width:3}.focusPaper{border:1px solid #e4dbce;border-radius:12px;background:#faf7ef;padding:8px}.focusPlan{width:100%;height:240px;display:block}.focusPlan text{text-anchor:middle;dominant-baseline:middle;pointer-events:none}.focusPlan .roomLabel{font:650 9px -apple-system,sans-serif;fill:#362e26;paint-order:stroke;stroke:#f3ddc9;stroke-width:2px}.focusPlan [role=button]{cursor:pointer}.focusPlan [role=button]:focus-visible{outline:1px solid #436b9a}.newPlan{background:#faf7ef}.magnified{min-width:1000px}.mapAvatar text{font-family:"Apple Color Emoji",sans-serif}
+.walk{padding:17px;border-radius:20px;border:1px solid #d2c8bc;background:#faf7f1}.walkHead{display:flex;align-items:center;justify-content:space-between}.walkHead small{font-size:12px;color:#806a57}.walkHead h2{margin:2px 0;font-size:30px}.walk .zones{margin:13px 0 17px;border-bottom:1px solid #ded5c9;padding-bottom:13px}.walk .zone{font-size:12px;padding:6px 10px}.walkMap{position:relative;background:linear-gradient(90deg,transparent calc(50% - 19px),#e3dbcf calc(50% - 19px),#e3dbcf calc(50% + 19px),transparent calc(50% + 19px))}.walkMap:before{content:'';position:absolute;top:0;bottom:0;left:50%;border-left:1px dashed #b6a997}.walkSuite{position:absolute;width:calc(50% - 21px);background:#fffaf0;border:1.5px solid #756d62;border-radius:3px;display:flex;flex-direction:column;justify-content:center;padding:3px 7px}.side0{left:0}.side1{right:0}.walkSuite:after{content:'';position:absolute;width:8px;height:14px;background:#faf7f1;border:1px solid #ab9b88;top:calc(50% - 7px)}.side0:after{right:-2px;border-radius:100% 0 0 0;border-right:0}.side1:after{left:-2px;border-radius:0 100% 0 0;border-left:0}.plate{display:flex;align-items:center;justify-content:space-between;border:0;background:transparent;font-size:18px;font-weight:750;line-height:1;padding:2px 4px;color:#42392f}.plate span{color:#938473;font-size:12px}.walkRooms{display:flex;flex:1;min-height:0;margin-top:3px;max-height:87px}.walkRoom{min-width:0;flex:1;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:3px}.walkRoom+.walkRoom{border-left:1px solid #cec2b2}.walkRoom>button{cursor:pointer;background:transparent;border:0;color:#6b5b4b;font-weight:700;font-size:14px;min-width:26px}.walkRoom>span{display:flex;justify-content:center}.walkRoom .av{width:22px;height:22px;font-size:12px;margin:0 -2px}.walkRoom>span:empty{display:none}.focusPaper{background:#fffcf6}.focusPlan .roomLabel{font-weight:650}
+.mapKey{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:11px;color:#625b50;padding:8px 15px}.mapKey span{display:inline-flex;align-items:center;gap:5px}.mapKey i{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:4px;font:700 12px sans-serif}.stairSign{color:#fff;background:#47705b}.cookSign{border:1px dashed #aa834d;color:#845f25;background:#f9eacf}.atlasWalk .mapKey{padding:0 0 12px}.aislePaper{background:#fffcf6;border:1px solid #d5ccbd;border-radius:12px;padding:8px;overflow:hidden}.aisle{display:block;width:100%;max-width:510px;margin:auto}.aisle [role=button],svg [data-place]{cursor:pointer}.aisle text{text-anchor:middle;dominant-baseline:central;pointer-events:none}.aisleLabel{font:bold 10px -apple-system,sans-serif;fill:#463a2e}.aisleEmoji{font:10px "Apple Color Emoji",sans-serif}.continueWing{width:100%;margin-top:12px;border:0;border-radius:12px;background:#ece6dc;padding:10px 14px;text-align:left}.continueWing span{float:right}.newPlan .planTools{padding-top:2px}</style><main><header><strong>соседи<b>.</b></strong><span class="fine">Диск / Общежитие</span></header><div class="row"><h1>Карта этажа</h1><div class="floors" aria-label="Этаж"><button data-floor="2">2 этаж</button><button data-floor="5">5 этаж</button></div></div><div id="stage"></div></main><dialog id="detail"></dialog><nav class="proto-picker" aria-label="Варианты карты"><span class="proto-picker-highlight" aria-hidden="true"></span><button class="proto-picker-item">План</button><button class="proto-picker-item">Коридор</button></nav>
+<script>
+const people=[['Аня','Фотографирую на плёнку',0],['Миша','Играю на гитаре',1],['Саша','Ищу компанию для настолок',2],['Лена','Люблю походы',3],['Даня','Играю в баскетбол',4],['Соня','Собираю пластинки',5]];
+const demo={'219.b':[4],'501.a':[4],'219.a':[0,1],'217.b':[2],'215.a':[3,4],'209.a':[5],'501.b':[0,1],'503':[2],'509.b':[3,4],'515.a':[5]};
+let floor=5,zone=0,selected='501.b',large=false;
+const floors={
+5:[
+[['501.b','501.a','504.b','504.a','505.b','505.a'],['502.a','502.b','503','','','']],
+[['','','509.a','509.b','511.a','511.b','513.a','513.b','',''],['506.b','506.a','507.b','507.a','508.b','508.a','510.b','510.a','512.b','512.a','514','515.b','515.a','516.b','516.a']],
+[['521.b','521.a','519','','',''],['520.a','520.b','518.a','518.b','517.a','517.b']]],
+2:[
+[['201.a','201.b','202','',''],['','','203.b','203.a','204.b','204.a']],
+[['','','208.a','208.b','210.a','210.b','212.a','212.b','',''],['205.b','205.a','206.b','206.a','207.b','207.a','209.b','209.a','211.b','211.a','213','214.b','214.a','215.b','215.a']],
+[['220.b','220.a','218','','',''],['219.a','219.b','217.a','217.b','216.a','216.b']]]};
+const sections=['Левая часть','Центр','Правая часть'];
+const icons=['🌷','🎸','🦉','🏔️','🏀','🪩'];
+const colors=['#ffc5af','#d1d9fa','#d2ddbf','#c5dcdb','#f5d2ac','#e0c5e1'];
+function av(id,click=true){const [name,,pic]=people[id];const icon='<span aria-hidden="true">'+icons[pic]+'</span>',style=' style="background:'+colors[pic]+'"';return click?'<button class="av"'+style+' aria-label="Профиль: '+name+'" data-person="'+id+'">'+icon+'</button>':'<span class="av"'+style+'>'+icon+'</span>'}
+function pos(x,y,w,h){return 'left:'+x+'%;top:'+y+'%;width:'+w+'%;height:'+h+'%'}
+function card(room){const ids=demo[room]||[];return '<div class="card" data-context="'+room+'"><span class="kicker">Соседи по этажу</span><h2>Комната '+room+'</h2>'+(ids.length?ids.map(i=>'<button class="person" data-person="'+i+'">'+av(i,false)+'<span><b>'+people[i][0]+'</b><small>Профиль соседа</small></span><span class="arrow">↗</span></button>').join(''):'<small>Пока никто не добавил профиль.</small>')+'</div>'}
+const atlas={"2":{"w":1100,"h":550,"rooms":{"205.b":[[77,476],[134,476],[134,535],[77,535]],"205.a":[[134,476],[202,476],[202,535],[134,535]],"206.b":[[202,476],[271,476],[271,535],[202,535]],"206.a":[[271,476],[331,476],[331,535],[271,535]],"207.b":[[331,476],[390,476],[390,535],[331,535]],"207.a":[[390,476],[457,476],[457,535],[390,535]],"209.b":[[457,476],[527,476],[527,535],[457,535]],"209.a":[[527,476],[583,476],[583,535],[527,535]],"211.b":[[583,476],[638,476],[638,535],[583,535]],"211.a":[[638,476],[708,476],[708,535],[638,535]],"213":[[708,476],[773,476],[773,535],[708,535]],"214.b":[[773,476],[830,476],[830,535],[773,535]],"214.a":[[830,476],[900,476],[900,535],[830,535]],"215.b":[[900,476],[969,476],[969,535],[900,535]],"215.a":[[969,476],[1026,476],[1026,535],[969,535]],"208.a":[[396,291],[465,291],[465,350],[396,350]],"208.b":[[465,291],[520,291],[520,350],[465,350]],"210.a":[[520,291],[578,291],[578,350],[520,350]],"210.b":[[578,291],[647,291],[647,350],[578,350]],"212.a":[[647,291],[704,291],[704,350],[647,350]],"212.b":[[704,291],[773,291],[773,350],[704,350]],"201.a":[[162,13],[259,13],[259,77],[202,77],[202,43],[162,43]],"201.b":[[201,78],[259,78],[259,135],[201,135]],"202":[[201,135],[259,135],[259,195],[201,195]],"203.b":[[16,153],[72,153],[72,208],[16,208]],"203.a":[[16,208],[72,208],[72,265],[16,265]],"204.b":[[16,265],[72,265],[72,321],[16,321]],"204.a":[[17,322],[72,322],[72,354],[102,354],[102,339],[124,339],[124,388],[17,388]],"220.b":[[843,16],[939,16],[939,45],[901,45],[901,78],[843,78]],"220.a":[[843,78],[900,78],[900,138],[843,138]],"218":[[843,138],[900,138],[900,200],[843,200]],"219.a":[[1033,15],[1088,15],[1088,76],[1033,76]],"219.b":[[1033,76],[1088,76],[1088,140],[1033,140]],"217.a":[[1033,140],[1088,140],[1088,211],[1033,211]],"217.b":[[1033,211],[1088,211],[1088,269],[1033,269]],"216.a":[[1033,269],[1088,269],[1088,327],[1033,327]],"216.b":[[978,337],[999,337],[999,359],[1033,359],[1033,327],[1088,327],[1088,389],[978,389]]}},"5":{"w":1000,"h":501,"rooms":{"506.b":[[69,435],[120,435],[120,488],[69,488]],"506.a":[[120,435],[183,435],[183,488],[120,488]],"507.b":[[183,435],[246,435],[246,488],[183,488]],"507.a":[[246,435],[302,435],[302,488],[246,488]],"508.b":[[302,435],[354,435],[354,488],[302,488]],"508.a":[[354,435],[416,435],[416,488],[354,488]],"510.b":[[416,435],[478,435],[478,488],[416,488]],"510.a":[[478,435],[530,435],[530,488],[478,488]],"512.b":[[530,435],[581,435],[581,488],[530,488]],"512.a":[[581,435],[645,435],[645,488],[581,488]],"514":[[645,435],[701,435],[701,488],[645,488]],"515.b":[[701,435],[754,435],[754,488],[701,488]],"515.a":[[754,435],[818,435],[818,488],[754,488]],"516.b":[[818,435],[882,435],[882,488],[818,488]],"516.a":[[882,435],[933,435],[933,488],[882,488]],"509.a":[[360,264],[423,264],[423,318],[360,318]],"509.b":[[423,264],[473,264],[473,318],[423,318]],"511.a":[[473,264],[526,264],[526,318],[473,318]],"511.b":[[526,264],[588,264],[588,318],[526,318]],"513.a":[[588,264],[640,264],[640,318],[588,318]],"513.b":[[640,264],[702,264],[702,318],[640,318]],"501.b":[[13,12],[78,12],[78,39],[66,39],[66,70],[13,70]],"501.a":[[13,70],[66,70],[66,128],[13,128]],"504.b":[[13,128],[66,128],[66,186],[13,186]],"504.a":[[13,186],[66,186],[66,242],[13,242]],"505.b":[[13,242],[66,242],[66,297],[13,297]],"505.a":[[13,298],[65,298],[65,326],[95,326],[95,309],[113,309],[113,355],[13,355]],"502.a":[[149,13],[237,13],[237,70],[184,70],[184,39],[149,39]],"502.b":[[185,70],[237,70],[237,128],[185,128]],"503":[[185,128],[237,128],[237,183],[185,183]],"521.b":[[766,13],[853,13],[853,40],[820,40],[820,70],[766,70]],"521.a":[[766,70],[817,70],[817,128],[766,128]],"519":[[766,128],[817,128],[817,180],[766,180]],"520.a":[[927,13],[989,13],[989,68],[938,68],[938,40],[927,40]],"520.b":[[937,69],[989,69],[989,128],[937,128]],"518.a":[[937,128],[989,128],[989,193],[937,193]],"518.b":[[937,193],[989,193],[989,245],[937,245]],"517.a":[[937,245],[989,245],[989,298],[937,298]],"517.b":[[888,304],[906,304],[906,327],[938,327],[938,298],[989,298],[989,355],[888,355]]}}};
+function bounds(points) {
+  const x = points.map(p=>p[0]), y = points.map(p=>p[1]);
+  return {x:Math.min(...x), y:Math.min(...y), X:Math.max(...x), Y:Math.max(...y)};
+}
+function floorBlocks() {
+  const blocks = new Map();
+  for (const [room,points] of Object.entries(atlas[floor].rooms)) {
+    const num = room.split('.')[0];
+    if (!blocks.has(num)) blocks.set(num,[]);
+    blocks.get(num).push({room,points,...bounds(points)});
+  }
+  return blocks;
+}
+// Architectural strokes use the rectified photograph's coordinate system.
+const shells={
+  5:[[6,6],[243,6],[243,184],[211,184],[211,256],[791,256],[791,184],[760,184],[760,7],[994,7],[994,494],[7,494]],
+  2:[[8,7],[266,7],[266,201],[231,201],[231,284],[871,284],[871,204],[835,204],[835,9],[1095,9],[1095,541],[11,541]]
+};
+function entryDirection(room) {
+  const groups=floors[floor];
+  for(let wing=0;wing<3;wing++)for(let side=0;side<2;side++){
+    if(!groups[wing][side].includes(room))continue;
+    if(wing===1)return side?'top':'bottom';
+    if(wing===0 && floor===2)return side?'right':'left';
+    return side?'left':'right';
+  }
+}
+function architecture(plan) {
+  const walls=[],windows=[],doors=[],cores=[];
+  for(const rooms of floorBlocks().values()){
+    const entry=entryDirection(rooms[0].room);
+    const vertical=entry==='left'||entry==='right';
+    const direction=(entry==='right'||entry==='bottom')?1:-1;
+    const block=bounds(rooms.flatMap(r=>r.points));
+    rooms.forEach((room,i)=>{
+      const points=room.points;
+      const candidates=points.map(([x,y],j)=>{
+        const [X,Y]=points[(j+1)%points.length];
+        return {x,y,X,Y,j,len:Math.hypot(X-x,Y-y),axis:vertical?x:y,along:vertical?x===X:y===Y};
+      }).filter(e=>e.along && e.len>=16).sort((a,b)=>direction*(b.axis-a.axis)||b.len-a.len);
+      const door=candidates[0];
+      points.forEach(([x,y],j)=>{
+        const [X,Y]=points[(j+1)%points.length];
+        if(j!==door.j){walls.push(`M${x} ${y}L${X} ${Y}`);return}
+        const len=door.len, dx=(X-x)/len,dy=(Y-y)/len;
+        const t=len*(rooms.length===2?(i?.37:.63):.52);
+        const gap=Math.min(11,len*.42);
+        const ax=x+dx*(t-gap/2),ay=y+dy*(t-gap/2),bx=ax+dx*gap,by=ay+dy*gap;
+        walls.push(`M${x} ${y}L${ax} ${ay}M${bx} ${by}L${X} ${Y}`);
+        const nx=vertical?-direction:0,ny=vertical?0:-direction;
+        doors.push(`M${ax} ${ay}l${nx*gap} ${ny*gap}Q${bx+nx*gap} ${by+ny*gap} ${bx} ${by}`);
+      });
+      const edge=candidates.at(-1),cx=(edge.x+edge.X)/2,cy=(edge.y+edge.Y)/2;
+      windows.push(vertical?`M${cx} ${cy-7}v14`:`M${cx-7} ${cy}h14`);
+    });
+    
+    const face=vertical?(direction===1?block.X:block.x):(direction===1?block.Y:block.y);
+    const [left,,cross,right]=landmarks[floor].hall;
+    const spine=vertical?(face<plan.w/2?left:right):cross;
+    const depth=Math.max(2,(spine-face)*direction-9);
+    const lo=vertical?block.y:block.x,hi=vertical?block.Y:block.X,mid=(lo+hi)/2;
+    const pt=(d,t)=>vertical?`${face+d*direction} ${t}`:`${t} ${face+d*direction}`;
+    cores.push(`M${pt(0,lo)}L${pt(depth,lo)}L${pt(depth,mid-6)}M${pt(depth,mid+6)}L${pt(depth,hi)}L${pt(0,hi)}`);
+  }
+  return `<g pointer-events="none" fill="none" stroke-linejoin="round"><polygon points="${shells[floor].map(p=>p.join(',')).join(' ')}" stroke="#514d46" stroke-width="4"/><path d="${cores.join(' ')}" stroke="#8f8577" stroke-width="1.5"/><path d="${walls.join(' ')}" stroke="#5d564d" stroke-width="1.9"/><path d="${windows.join(' ')}" stroke="#fdfcf8" stroke-width="2.9"/><path d="${windows.join(' ')}" stroke="#9caaa8" stroke-width=".75"/><path d="${doors.join(' ')}" stroke="#a99b89" stroke-width=".8"/></g>`;
+}
+function area(room,fill) {
+  return `<polygon points="${room.points.map(p=>p.join(',')).join(' ')}" fill="${fill}"/>`;
+}
+const landmarks={
+  5:{stairs:[[143,231,51,78],[810,231,48,78]],lifts:[[202,315,30,39],[773,315,30,39]],kitchen:[302,261,57,98],hall:[128,83,375,874]},
+  2:{stairs:[[162,249,51,82],[888,251,54,84]],lifts:[[224,348,33,40],[845,347,31,42]],kitchen:[335,288,60,106],hall:[139,88,411,961]}
+};
+function circulation(){
+  const [l,t,b,r]=landmarks[floor].hall;
+  return `<path d="M${l} ${t}V${b}H${r}V${t}" fill="none" stroke="#e9e1d3" stroke-width="16" stroke-linejoin="round"/>`;
+}
+function amenities(){
+  const data=landmarks[floor], central=current===1 && zone===1;
+  function glyph(x,y,content){return `<g transform="translate(${x} ${y}) rotate(${central?-90:0})">${content}</g>`}
+  const stairs=data.stairs.map(([x,y,w,h],i)=>{
+    const treads=Array.from({length:10},(_,k)=>`M3 ${13+k*(h-22)/10}h${w-6}`).join(' ');
+    return `<g role="button" tabindex="0" aria-label="Лестница ${i+1}" data-place="stairs" transform="translate(${x} ${y})"><rect width="${w}" height="${h}" rx="1" fill="#e1ebe4" stroke="#607b6e" stroke-width="2"/><path d="${treads}M${w/2} 12v${h-18}" fill="none" stroke="#7f9b8b" stroke-width="1.3"/>${glyph(w/2,h/2,'<rect x="-12" y="-10" width="24" height="20" rx="4" fill="#47705b"/><path d="M-8 5h5v-4h5v-4h6" fill="none" stroke="white" stroke-width="2"/>')}</g>`;
+  }).join('');
+  const lifts=data.lifts.map(([x,y,w,h])=>`<g transform="translate(${x} ${y})"><rect width="${w}" height="${h}" fill="#f3f0e9" stroke="#8c8275" stroke-width="1.6"/><path d="M2 2L${w-2} ${h-2}M${w-2} 2L2 ${h-2}" stroke="#b3aa9a"/></g>`).join('');
+  const [x,y,w,h]=data.kitchen;
+  return lifts+stairs+`<g role="button" tabindex="0" data-place="kitchen" aria-label="Кухня — предполагаемое место"><rect x="${x+2}" y="${y+2}" width="${w-4}" height="${h-4}" fill="#fbecd0" stroke="#a27e40" stroke-width="2" stroke-dasharray="5 4"/>${glyph(x+w/2,y+h/2,'<circle r="13" fill="#936e32"/><text style="font:bold 20px sans-serif;fill:white;text-anchor:middle;dominant-baseline:central" x="0" y="0">?</text>')}</g>`;
+}
+function legend(){return '<div class="mapKey"><span><i class="stairSign"><svg width="12" height="10" viewBox="0 0 16 10"><path d="M1 9h4V6h4V3h5" fill="none" stroke="white" stroke-width="2"/></svg></i>Лестница</span><span><i class="cookSign">?</i>Кухня · предположение</span></div>'}
+function floorDrawing(blocks) {
+  const plan=atlas[floor];
+  let tint='', labels='';
+  for (const [num, rooms] of blocks) {
+    const active=num===selected.split('.')[0], box=bounds(rooms.flatMap(r=>r.points));
+    const x=(box.x+box.X)/2, y=(box.y+box.Y)/2;
+    tint+=rooms.map(r=>area(r,active?'#ecc4af':'#efe6d6')).join('');
+    labels+=`<g role="button" aria-label="Блок ${num}" aria-pressed="${active}" tabindex="0" data-block="${num}">
+      <rect x="${box.x}" y="${box.y}" width="${box.X-box.x}" height="${box.Y-box.y}" fill="transparent"/>
+      <rect class="numberPlate" x="${x-23}" y="${y-13}" width="46" height="26" rx="6"/>
+      <text x="${x}" y="${y+1}">${num}</text></g>`;
+  }
+  return `<svg class="floorplan traced" viewBox="-4 -4 ${plan.w+8} ${plan.h+8}" aria-label="Блоки и стены этажа">${circulation()}${tint}${architecture(plan)}${amenities()}${labels}</svg>`;
+}
+function blockDetail(rooms) {
+  const plan=atlas[floor], block=rooms[0].room.split('.')[0];
+  const box=bounds(rooms.flatMap(r=>r.points));
+  let {x,y,X,Y}=box;
+  // Include the entrance on the corridor side of this actual fragment.
+  const horizontal=y>plan.h*.45 && x>plan.w*.27 && X<plan.w*.74;
+  if (y>plan.h*.8) y-=53;
+  else if(horizontal) Y+=52;
+  else if(x<plan.w*.07 || (x>plan.w*.73 && X<plan.w*.87)) X+=44;
+  else x-=42;
+  x=Math.max(0,x-8);y=Math.max(0,y-8);X=Math.min(plan.w,X+8);Y=Math.min(plan.h,Y+8);
+  const surface=rooms.map(r=>area(r,'#f3ddc9')).join('');
+  const controls=rooms.map(r=>{
+    const cx=(r.x+r.X)/2,cy=(r.y+r.Y)/2, ids=demo[r.room]||[];
+    const size=Math.min(15,(r.X-r.x-4)/Math.max(ids.length,1));
+    const avatars=ids.map((id,i)=>{
+      const ax=cx+(i-(ids.length-1)/2)*(size+1);
+      return `<g class="mapAvatar" role="button" tabindex="0" aria-label="Профиль: ${people[id][0]}" data-person="${id}">
+        <circle cx="${ax}" cy="${cy+6}" r="${size/2}" fill="${colors[people[id][2]]}" stroke="white" stroke-width="1.2"/>
+        <text x="${ax}" y="${cy+6.5}" style="font-size:${size*.65}px">${icons[people[id][2]]}</text></g>`;
+    }).join('');
+    return `<g data-context="${r.room}"><g tabindex="0" role="button" aria-label="Комната ${r.room}" data-room="${r.room}">
+      ${area(r,'transparent')}<text class="roomLabel" x="${cx}" y="${cy-(ids.length?5:0)}">${r.room}</text></g>${avatars}</g>`;
+  }).join('');
+  return `<section class="blockDetail"><div class="detailHeading"><h2>Блок ${block}</h2><small>${rooms.length===2?'Две комнаты':'Одна комната'}</small></div>
+    <div class="focusPaper"><svg class="focusPlan" viewBox="${x} ${y} ${X-x} ${Y-y}" aria-label="Фрагмент плана блока ${block}"><defs><clipPath id="frame"><rect x="${x}" y="${y}" width="${X-x}" height="${Y-y}"/></clipPath></defs><g clip-path="url(#frame)">${surface}${architecture(plan)}${controls}</g></svg></div></section>`;
+}
+function plan(){
+  const blocks=floorBlocks();
+  return `<div class="board newPlan"><div class="boardhead"><span>ЭТАЖ 0${floor}</span><span>Выберите блок</span></div>
+    <div class="scroll"><div class="${large?'magnified':''}">${floorDrawing(blocks)}</div></div>
+    ${legend()}<div class="planTools"><span><i></i> Выбранный блок</span><button class="zoom" id="zoom">${large?'Уменьшить −':'Увеличить +'}</button></div></div>${blockDetail(blocks.get(selected.split('.')[0]))}`;
+}
+function labelPoint(room){
+  // Find the centre of the widest horizontal strip through a stepped room.
+  const y=(room.y+room.Y)/2+0.01;
+  const hits=[];
+  room.points.forEach(([x,a],i)=>{
+    const [X,b]=room.points[(i+1)%room.points.length];
+    if(x===X && y>=Math.min(a,b) && y<Math.max(a,b))hits.push(x);
+  });
+  hits.sort((a,b)=>a-b);
+  return [(hits[0]+hits.at(-1))/2,y];
+}
+function corridor(){
+  const plan=atlas[floor],features=landmarks[floor], central=zone===1;
+  const cut=features.hall[2]+12;
+  const right=zone===2;
+  const x=right?Math.round(plan.w*.748):0;
+  const w=right?plan.w-x:Math.round(plan.w*.252);
+  const vw=central?plan.h-Math.round(plan.h*.50):w, vh=central?plan.w:cut;
+  const t=central?`translate(${plan.h} 0) rotate(90)`:`translate(${-x} 0)`;
+  const zones=floors[floor][zone].flat();
+  let paint='',labels='';
+  for(const [number,rooms] of floorBlocks()){
+    if(!zones.includes(rooms[0].room))continue;
+    for(const r of rooms){
+      const ids=demo[r.room]||[],[cx,cy]=labelPoint(r);
+      paint+=area(r,ids.length?'#f5dfca':'#f3eddf');
+      labels+=`<g data-context="${r.room}"><g tabindex="0" role="button" aria-label="Комната ${r.room}" data-room="${r.room}">${area(r,'transparent')}
+        <g transform="translate(${cx} ${cy}) rotate(${central?-90:0})"><text class="aisleLabel" y="${ids.length?-6:0}">${r.room}</text></g></g>
+        <g transform="translate(${cx} ${cy+0}) rotate(${central?-90:0})">${ids.slice(0,3).map((id,i)=>`<g role="button" tabindex="0" aria-label="Профиль: ${people[id][0]}" data-person="${id}" transform="translate(${(i-(Math.min(3,ids.length)-1)/2)*15} 9)"><circle r="8" fill="${colors[people[id][2]]}" stroke="white"/><text class="aisleEmoji">${icons[people[id][2]]}</text></g>`).join('')}</g></g>`;
+    }
+  }
+  const highlight=['M9 5V29','M9 29H61','M61 29V5'][zone];
+  const next=zone===1?2:1;
+  return `<section class="walk atlasWalk"><div class="walkHead"><div><small>Коридор · Этаж ${floor}</small><h2>${sections[zone]}</h2></div><svg width="73" height="38" viewBox="0 0 70 36" aria-label="Выбранная часть этажа"><path d="M9 5V29H61V5" fill="none" stroke="#d4c9bd" stroke-width="9"/><path d="${highlight}" fill="none" stroke="#a74531" stroke-width="9"/></svg></div>
+    <div class="zones">${sections.map((s,i)=>`<button data-zone="${i}" aria-pressed="${zone===i}" class="zone ${zone===i?'on':''}">${s}</button>`).join('')}</div>
+    ${legend()}<div class="aislePaper"><svg class="aisle" viewBox="-3 -3 ${vw+6} ${vh+6}" aria-label="Комнаты и проходы, ${sections[zone]}"><g transform="${t}">${circulation()}${paint}${architecture(plan)}${amenities()}${labels}</g></svg></div>
+    <button class="continueWing" data-zone="${next}">${sections[next]} <span>→</span></button></section>`;
+}
+const variants=[plan,corridor];
+// `variants` is an array of render functions, one per variant, in picker order.
+const stage = document.getElementById('stage');
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0;
+
+function moveHighlight() {
+  const el = items[current];
+  highlight.style.width = el.offsetWidth + 'px';
+  highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+}
+
+function mount(i) {
+  stage.innerHTML = '';
+  // Clear first, render next frame, so entrance animations re-run.
+  requestAnimationFrame(() => { stage.innerHTML = variants[i](); });
+}
+
+function setActive(i) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => {
+    el.toggleAttribute('data-active', j === i);
+    if (j === i) el.setAttribute('aria-current', 'true');
+    else el.removeAttribute('aria-current');
+  });
+  moveHighlight();
+  const url = new URL(location);
+  url.searchParams.set('v', i + 1);
+  try { history.replaceState(null, '', url); } catch {}
+  mount(i);
+}
+
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay?.addEventListener('click', () => mount(current));
+window.addEventListener('resize', moveHighlight);
+
+document.addEventListener('keydown', (e) => {
+  if (detail.open) return;
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
+
+const requested = parseInt(new URLSearchParams(location.search).get('v'), 10);
+setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+// Enable the slide only after first paint, so load doesn't animate.
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+function refresh(){document.querySelectorAll('[data-floor]').forEach(b=>b.classList.toggle('on',+b.dataset.floor===floor));stage.innerHTML=variants[current]()}
+function show(content){detail.innerHTML=content+'<p><button id="close">Закрыть</button></p>';if(!detail.open)detail.showModal();document.getElementById('close').onclick=()=>detail.close()}
+document.addEventListener('click',e=>{const b=e.target.closest('button,[data-block],[data-person],[data-room],[data-place]');if(!b)return;const d=b.dataset;
+if(d.floor){floor=+d.floor;selected=floor===5?'501.b':'219.a';zone=floor===5?0:2;large=false;refresh()}
+else if(d.place){show(d.place==='kitchen'?'<h2>Кухня?</h2><p>Для макета выбрано неподписанное помещение в центральной части, рядом с левой лестницей. Место нужно уточнить у жильцов этого этажа.</p>':'<h2>Лестница</h2><p>Лестничный марш отмечен на фотографии плана '+floor+'-го этажа.</p>')}
+else if(d.inspect){show(blockDetail(floorBlocks().get(d.inspect)))}
+else if(d.zone!==undefined){zone=+d.zone;refresh()}
+else if(b.id==='zoom'){large=!large;refresh()}
+else if(d.block){
+  selected=floors[floor].flat(2).find(room=>room.split('.')[0]===d.block);
+  const scroll=stage.querySelector('.scroll').scrollLeft;
+  refresh();stage.querySelector('.scroll').scrollLeft=scroll;
+  stage.querySelector('[data-block="'+d.block+'"]').focus({preventScroll:true});
+}
+else if(d.room){selected=d.room;show(card(selected))}
+else if(d.person!==undefined){const room=b.closest('[data-context]').dataset.context;const i=+d.person;show(av(i,false)+'<h2>'+people[i][0]+'</h2><span class="kicker">Этаж '+floor+' · Комната '+room+'</span><p>'+people[i][1]+'</p>')}
+});
+document.addEventListener('keydown',e=>{
+  if(e.target.matches('svg [role=button]') && ['Enter',' '].includes(e.key)){
+    e.preventDefault();e.target.dispatchEvent(new MouseEvent('click',{bubbles:true}));
+  }
+});refresh();
+</script></html>
