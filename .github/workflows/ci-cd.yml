@@ -1,0 +1,26 @@
+name: CI/CD
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Python, JavaScript and HTTP smoke test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m compileall -q auth.py bot.py server.py deploy
+          for file in static/*.js; do node --check "$file"; done
+          sh -n deploy/install.sh
+          python3 deploy/smoke.py

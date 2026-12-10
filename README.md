@@ -20,6 +20,28 @@ DEMO=1 python3 -B server.py
 
 `deploy/install.sh` рассчитан на Linux с systemd и уже работающим Caddy в Docker. Он ожидает проект в `/opt/diskcu-neighbors`, настройки из `.env.example` в `/etc/diskcu-neighbors.env` и переменные `APP_HOST`, `PROXY_NETWORK`, `PROXY_CONTAINER` и `PROXY_SITES_DIR` в окружении установщика. `APP_HOST` — домен без `https://`, `PROXY_SITES_DIR` — каталог файлов сайтов, подключённых в конфигурацию Caddy.
 
+## CI/CD
+
+GitHub Actions проверяет Python, JavaScript, запуск веб-сервера и загрузку
+ресурсов в пул-реквестах и при обновлении `main`. После успешных проверок
+изменения `auth.py`, `bot.py`, `server.py` и `static/` автоматически
+выкатываются на [diskcu.vubni.ru](https://diskcu.vubni.ru). Таймер
+`diskcu-neighbors-release.timer` примерно раз в минуту проверяет `main`.
+Перед выкладкой он сверяет успешный прогон CI для того же коммита.
+Изменения в документации проходят CI без перезапуска приложения.
+
+VPS забирает код из публичного GitHub по HTTPS. Для этого автодеплоя
+секреты GitHub не нужны. Администратор устанавливает
+`deploy/release.py` в `/usr/local/sbin/diskcu-neighbors-release` и unit-файлы
+из `deploy/` в systemd. В `/etc/diskcu-neighbors-release.env` задаётся
+`DISKCU_BASELINE_SHA`, начальная точка сравнения с `main`.
+
+Релизы хранятся в `/opt/diskcu-neighbors-releases`. После перезапуска
+проверяются обе службы и публичный HTTP. При ошибке восстанавливается
+предыдущий код. База SQLite и токен бота остаются на сервере. Скрипты
+обслуживания базы и настройки профиля бота запускаются отдельно.
+Журнал выкладки доступен через `journalctl -u diskcu-neighbors-release.service`.
+
 ## Материалы
 
 - [Макеты и скриншоты карты](references/)

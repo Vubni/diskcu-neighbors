@@ -1,0 +1,19 @@
+[Unit]
+Description=Deploy DiskCU neighbors after successful GitHub CI
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/diskcu-neighbors-release.env
+Environment=GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_TERMINAL_PROMPT=0 PYTHONUNBUFFERED=1
+ExecStart=/usr/local/sbin/diskcu-neighbors-release
+TimeoutStartSec=180
+TimeoutStopSec=30
+ProtectSystem=strict
+ReadWritePaths=/opt
+ProtectHome=yes
+PrivateTmp=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+InaccessiblePaths=/etc/diskcu-neighbors.env
