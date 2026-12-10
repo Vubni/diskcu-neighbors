@@ -44,6 +44,7 @@ def setup():
         CREATE INDEX IF NOT EXISTS residents_room ON people(wing,num,side);
         CREATE INDEX IF NOT EXISTS residents_floor ON people((num/100));
         """)
+        db.execute("UPDATE rooms SET capacity=2 WHERE capacity<2")
         db.execute("UPDATE rooms SET capacity=4 WHERE capacity>4")
         if DEMO:
             for uid, name, wing, num, side in [
@@ -63,8 +64,8 @@ def address(data):
 
 def room_capacity(data):
     capacity = data.get("capacity")
-    if type(capacity) != int or not 1 <= capacity <= 4:
-        raise Problem(400,"Укажи вместимость комнаты от 1 до 4.")
+    if type(capacity) != int or not 2 <= capacity <= 4:
+        raise Problem(400,"Укажи вместимость комнаты от 2 до 4.")
     return capacity
 
 
