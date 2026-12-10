@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import re
@@ -39,6 +40,12 @@ def setup():
           wing TEXT, num INTEGER, side TEXT,
           FOREIGN KEY (wing,num,side) REFERENCES rooms);
         """)
+        db.executescript("""
+        CREATE INDEX IF NOT EXISTS residents_room ON people(wing,num,side);
+        CREATE INDEX IF NOT EXISTS residents_floor ON people((num/100));
+        CREATE TABLE IF NOT EXISTS public_profiles (
+          id INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE);
+        """)
         if DEMO:
             for uid, name, wing, num, side in [
                 (2,"Саша Миронова","A",302,"a"), (3,"Миша Ким","A",302,"b"),
@@ -59,7 +66,31 @@ def api(db, route, data, user):
     uid = user["id"]
     name = " ".join(filter(None, [user["first_name"], user.get("last_name")]))
     profile = (name, user.get("username"), user.get("photo_url"))
-    db.execute("BEGIN IMMEDIATE")
+    if route in ("browse","residents","visibility"):
+        if not db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone():
+            raise Problem(403,"Сначала укажи свою комнату.")
+        if route == "visibility":
+            visible = data.get("visible")
+            if type(visible) != bool:
+                raise Problem(400,"Проверь настройку профиля.")
+            if visible:
+                db.execute("INSERT OR IGNORE INTO public_profiles VALUES (?)",(uid,))
+            else:
+                db.execute("DELETE FROM public_profiles WHERE id=?",(uid,))
+            return {"visible":visible}
+        if route == "residents":
+            rows = db.execute("""SELECT p.* FROM people p JOIN public_profiles USING(id)
+                                 WHERE (wing,num,side)=(?,?,?) ORDER BY name,id""",address(data))
+            return {"people":[dict(r) for r in rows]}
+        wing = data.get("wing")
+        if wing not in ("A","B","C","D","E"):
+            raise Problem(400,"Выбери корпус.")
+        rows = db.execute("""SELECT r.num,r.side,r.capacity,count(p.id) AS occupied
+                             FROM rooms r LEFT JOIN people p USING(wing,num,side)
+                             WHERE r.wing=? GROUP BY r.num,r.side ORDER BY r.num,r.side""",(wing,))
+        return {"rooms":[dict(r) for r in rows]}
+    if route == "join":
+        db.execute("BEGIN IMMEDIATE")
     if route in ("lookup","join"):
         key = address(data)
         room = db.execute("SELECT capacity FROM rooms WHERE (wing,num,side)=(?,?,?)", key).fetchone()
@@ -78,23 +109,42 @@ def api(db, route, data, user):
                     wing=excluded.wing,num=excluded.num,side=excluded.side""", (uid,*profile,*key))
     elif route != "state":
         raise Problem(404,"Страница не найдена.")
-    db.execute("UPDATE people SET name=?,username=?,photo=? WHERE id=?", (*profile,uid))
+    old = db.execute("SELECT name,username,photo FROM people WHERE id=?", (uid,)).fetchone()
+    if old and tuple(old) != profile:
+        db.execute("UPDATE people SET name=?,username=?,photo=? WHERE id=?", (*profile,uid))
     me = db.execute("SELECT * FROM people JOIN rooms USING (wing,num,side) WHERE id=?", (uid,)).fetchone()
     if not me:
         return {"me":None,"neighbors":[]}
     rows = db.execute("SELECT * FROM people WHERE id!=? AND (wing=? OR num/100=?) ORDER BY name,id",
                       (uid, me["wing"], me["num"]//100))
-    return {"me":dict(me), "neighbors":[dict(r) for r in rows]}
+    return {"visible":bool(db.execute("SELECT 1 FROM public_profiles WHERE id=?", (uid,)).fetchone()), "me":dict(me), "neighbors":[dict(r) for r in rows]}
+
+
+def load_assets():
+    root = ROOT / "static"
+    assets = {"/app.js":((root/"app.js").read_bytes(),"text/javascript"),
+              "/style.css":((root/"style.css").read_bytes(),"text/css")}
+    page = (root/"index.html").read_text()
+    for path,(body,_) in list(assets.items()):
+        fingerprint = hashlib.sha256(body).hexdigest()[:12]
+        url = path.replace(".", "."+fingerprint+".")
+        page = page.replace('"'+path+'"', '"'+url+'"')
+        assets[url] = assets[path]
+    assets["/"] = (page.encode(),"text/html")
+    return assets
+
+
+ASSETS = load_assets()
 
 
 class Handler(BaseHTTPRequestHandler):
-    def reply(self, status, body, mime="application/json"):
+    def reply(self, status, body, mime="application/json", cache="no-store"):
         if mime == "application/json":
             body = json.dumps(body,ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", mime+"; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control","no-store")
+        self.send_header("Cache-Control",cache)
         self.send_header("Referrer-Policy","no-referrer")
         self.end_headers()
         self.wfile.write(body)
@@ -103,11 +153,11 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/config":
             return self.reply(200, {"demo":DEMO})
-        files = {"/":("index.html","text/html"),"/app.js":("app.js","text/javascript"),"/style.css":("style.css","text/css")}
-        if path not in files:
+        if path not in ASSETS:
             return self.reply(404,{})
-        file,mime = files[path]
-        self.reply(200,(ROOT/"static"/file).read_bytes(),mime)
+        body,mime = ASSETS[path]
+        cache = "public, max-age=31536000, immutable" if path.count(".")==2 else "no-cache"
+        self.reply(200,body,mime,cache)
 
     def do_POST(self):
         try:
@@ -131,6 +181,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem(404,"Страница не найдена.")
             with closing(connect()) as db, db:
                 result = api(db,self.path[5:],data,user)
+            if self.path == "/api/state":
+                result["demo"] = DEMO
             self.reply(200,result)
         except Problem as e:
             self.reply(e.status,{"error":str(e)})
