@@ -13,6 +13,7 @@ from auth import validate_init_data
 ROOT = Path(__file__).parent
 DEMO = os.getenv("DEMO") == "1"
 TOKEN = os.getenv("BOT_TOKEN", "")
+ADMIN_TELEGRAM_ID = int(os.getenv("ADMIN_TELEGRAM_ID") or "0") or None
 DB = os.getenv("DATABASE", "neighbors.sqlite3") + (".demo" if DEMO else "")
 
 
@@ -71,6 +72,21 @@ def room_capacity(data):
 
 def api(db, route, data, user):
     uid = user["id"]
+    if route in ("admin-list", "evict"):
+        if uid != ADMIN_TELEGRAM_ID:
+            raise Problem(403, "Доступно только администратору.")
+        if route == "evict":
+            room = address(data)
+            target = data.get("id")
+            if type(target) is not int:
+                raise Problem(400, "Некорректный жилец.")
+            removed = db.execute("DELETE FROM people WHERE id=? AND (wing,num,side)=(?,?,?)",
+                                 (target, *room))
+            if not removed.rowcount:
+                raise Problem(409, "Жилец уже покинул эту комнату.")
+            return {"ok": True}
+        rows = db.execute("SELECT id,name,wing,num,side FROM people ORDER BY wing,num,side,name,id")
+        return {"people": [dict(row) for row in rows]}
     name = " ".join(filter(None, [user["first_name"], user.get("last_name")]))
     profile = (name, user.get("username"), user.get("photo_url"))
     if route in ("browse","residents"):
@@ -189,6 +205,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem(404,"Страница не найдена.")
             with closing(connect()) as db, db:
                 result = api(db,self.path[5:],data,user)
+                if "me" in result:
+                    result["admin"] = user["id"] == ADMIN_TELEGRAM_ID
             if self.path == "/api/state":
                 result["demo"] = DEMO
             self.reply(200,result)

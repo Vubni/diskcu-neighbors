@@ -188,7 +188,7 @@ async function init(){
 }
 document.addEventListener('visibilitychange',async()=>{
   if(demo||document.hidden||$('directory').hidden)return;
-  try{const fresh=await api('state');if(!$('directory').hidden){state=fresh;dashboard();}}catch(e){$('status').textContent=e.message;}
+  try{const fresh=await api('state');if(!$('directory').hidden){state=fresh;if(state.me)dashboard();else edit();}}catch(e){$('status').textContent=e.message;}
 });
 
 const mediaTheme=window.matchMedia('(prefers-color-scheme: dark)');
@@ -217,6 +217,7 @@ mediaTheme.addEventListener('change',applyTheme);tg?.onEvent('themeChanged',appl
 let activePage='', wing='',floor=0,rooms=[],browseVersion=0,roomVersion=0;
 let exploreScroll=0;
 function showPage(page){
+  $('adminPanel').hidden=!state.admin || !['profile','form'].includes(page);
   const previous=activePage;activePage=page;
   for(const id of ['form','directory','profile','explore','roomPage']) $(id).hidden=id!==page;
   $('pages').hidden=page==='form';
@@ -334,4 +335,39 @@ async function openRoom(room){
   }catch(e){if(version===roomVersion)list.textContent=e.message;}
 }
 $('backRoom').onclick=()=>showPage('explore');
+let adminPeople=[];
+function renderAdmin(){
+  const list=$('adminList'), query=$('adminSearch').value.trim().toLowerCase();
+  list.replaceChildren();
+  for(const resident of adminPeople){
+    const room=resident.wing+' · '+resident.num+resident.side;
+    const label=resident.name+' · '+room+' · '+resident.id;
+    if(!label.toLowerCase().includes(query))continue;
+    const row=document.createElement('div'), info=document.createElement('span'), button=document.createElement('button');
+    row.className='sectionHead';info.textContent=label;button.className='link';button.textContent='Выселить';
+    button.onclick=async()=>{
+      if(!window.confirm('Выселить '+resident.name+' из комнаты '+room+'?'))return;
+      button.disabled=true;
+      try{
+        await api('evict',resident);
+        adminPeople=adminPeople.filter(person=>person.id!==resident.id);
+        renderAdmin();
+        $('adminStatus').textContent=resident.name+' больше не в комнате '+room+'.';
+        state=await api('state');
+        if(state.me){dashboard();if(activePage==='profile')renderProfile();}else edit();
+      }catch(error){$('adminStatus').textContent=error.message;button.disabled=false;}
+    };
+    row.append(info,button);list.append(row);
+  }
+  if(!list.childElementCount)list.textContent='Жильцов не найдено.';
+}
+$('adminSearch').oninput=renderAdmin;
+$('adminPanel').ontoggle=async()=>{
+  if(!$('adminPanel').open)return;
+  $('adminList').replaceChildren();$('adminStatus').textContent='Загрузка…';
+  try{
+    adminPeople=(await api('admin-list')).people;
+    $('adminStatus').textContent='';renderAdmin();
+  }catch(error){$('adminStatus').textContent=error.message;}
+};
 init();
