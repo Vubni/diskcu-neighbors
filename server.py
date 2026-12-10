@@ -72,9 +72,9 @@ def room_capacity(data):
 
 def linked_numbers(num):
     block = num % 100
-    numbers = [floor * 100 + block for floor in range(2, 6)
-               if 1 <= block <= (20 if floor == 2 else 21)]
-    return numbers if num in numbers else [num]
+    if 3 <= num // 100 <= 5 and 1 <= block <= 21:
+        return [300 + block, 400 + block, 500 + block]
+    return [num]
 
 
 def room_reports(db, wing, num, side):

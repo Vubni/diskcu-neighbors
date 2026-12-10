@@ -41,6 +41,11 @@ const samplePeople = [
   [7,'Аня Лебедева','C',208,'a'], [8,'Илья Попов','D',401,'a'],
   [9,'Вера Белова','E',503,'b']
 ].map(([id,name,wing,num,side])=>({id,name,wing,num,side}));
+function linkedRoomNumbers(num){
+  const block=num%100, floor=Math.floor(num/100);
+  if(floor>=3 && floor<=5 && block>=1 && block<=21)return [300+block,400+block,500+block];
+  return [num];
+}
 function preview(route,data){
   const [me,...others]=samplePeople;
   if(route==='state')return {me:{...me,capacity:3},neighbors:others.filter(p=>p.wing===me.wing && Math.floor(p.num/100)===Math.floor(me.num/100))};
@@ -50,10 +55,7 @@ function preview(route,data){
     const rooms=new Map();
     for(const person of residents){
       const {num,side}=person, key=num+side;
-      for(const floor of [2,3,4,5]){
-        const block=num%100;
-        if(block<1 || block>(floor===2?20:21))continue;
-        const linked=floor*100+block;
+      for(const linked of linkedRoomNumbers(num)){
         if(!rooms.has(linked+side))rooms.set(linked+side,{num:linked,side,capacity:3,occupied:0,preview:[]});
       }
       const room=rooms.get(key);
@@ -277,8 +279,9 @@ resizeForm.onsubmit=async event=>{
     state=await api('resize',{wing:roomWing,num,side,capacity});
     const cachedRoom=wing===roomWing && rooms.find(room=>room.num===num && room.side===side);
     if(cachedRoom){
+      const linked=linkedRoomNumbers(num);
       for(const room of rooms){
-        if(room.side===side && room.num%100===num%100)room.capacity=state.me.capacity;
+        if(room.side===side && linked.includes(room.num))room.capacity=state.me.capacity;
       }
       renderRooms();
       if(activePage==='roomPage')renderRoomMeta(roomWing,cachedRoom);
@@ -518,7 +521,7 @@ function renderConflicts(){
       button.type='button';
       button.textContent=capacity+' места';
       button.onclick=async()=>{
-        if(!window.confirm('Установить '+capacity+' места для комнат блока '+block+side+' на всех этажах корпуса '+wing+'?'))return;
+        if(!window.confirm('Установить '+capacity+' места для комнат блока '+block+side+' на этажах 3–5 корпуса '+wing+'?'))return;
         row.disabled=true;
         message.textContent='Сохраняем…';
         try{
