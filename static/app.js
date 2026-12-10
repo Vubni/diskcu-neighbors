@@ -190,10 +190,25 @@ async function loadWing(value){
 function renderRooms(){
   chips($('browseFloor'),[...new Set(rooms.map(r=>Math.floor(r.num/100)))],floor,f=>{floor=f;renderRooms();});
   $('roomList').replaceChildren();
-  for(const room of rooms.filter(r=>Math.floor(r.num/100)===floor)){
-    const card=document.createElement('button'), title=document.createElement('strong'), count=document.createElement('span');
-    card.className='roomCard';title.textContent='Комната '+room.num+room.side;count.textContent=room.occupied+' из '+room.capacity+'  ›';
-    card.append(title,count);card.onclick=()=>openRoom(room);$('roomList').append(card);
+  if(!rooms.length)return;
+  const floorRooms=rooms.filter(room=>Math.floor(room.num/100)===floor);
+  const occupants=items=>items.reduce((sum,room)=>sum+room.occupied,0);
+  $('browseNote').textContent='Корпус '+wing+' · '+occupants(rooms)+' чел.  /  Этаж '+floor+' · '+occupants(floorRooms)+' чел.';
+  const blocks=new Map();
+  for(const room of floorRooms){
+    if(!blocks.has(room.num))blocks.set(room.num,[]);
+    blocks.get(room.num).push(room);
+  }
+  for(const [number,blockRooms] of blocks){
+    const group=document.createElement('section'), heading=document.createElement('h3');
+    heading.className='blockHeading';heading.textContent='Блок '+number+' · '+occupants(blockRooms)+' чел.';
+    group.append(heading);
+    for(const room of blockRooms){
+      const card=document.createElement('button'), title=document.createElement('strong'), count=document.createElement('span');
+      card.className='roomCard';title.textContent='Комната '+room.num+room.side;count.textContent=room.occupied+' из '+room.capacity+'  ›';
+      card.append(title,count);card.onclick=()=>openRoom(room);group.append(card);
+    }
+    $('roomList').append(group);
   }
 }
 async function openRoom(room){
