@@ -85,7 +85,8 @@ def api(db, route, data, user):
             raise Problem(400,"Выбери корпус.")
         rows = db.execute("""SELECT r.num,r.side,r.capacity,p.id,p.name,p.photo
                              FROM rooms r LEFT JOIN people p USING(wing,num,side)
-                             WHERE r.wing=? ORDER BY r.num,r.side,p.name,p.id""",(wing,))
+                             WHERE r.wing=? AND r.num BETWEEN 100 AND 599
+                             ORDER BY r.num,r.side,p.name,p.id""",(wing,))
         rooms = {}
         for row in rows:
             key = row["num"], row["side"]
