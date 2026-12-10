@@ -50,7 +50,12 @@ function preview(route,data){
     const rooms=new Map();
     for(const person of residents){
       const {num,side}=person, key=num+side;
-      if(!rooms.has(key))rooms.set(key,{num,side,capacity:3,occupied:0,preview:[]});
+      for(const floor of [2,3,4,5]){
+        const block=num%100;
+        if(block<1 || block>(floor===2?20:21))continue;
+        const linked=floor*100+block;
+        if(!rooms.has(linked+side))rooms.set(linked+side,{num:linked,side,capacity:3,occupied:0,preview:[]});
+      }
       const room=rooms.get(key);
       room.occupied++;
       room.preview.push(person);
@@ -272,7 +277,9 @@ resizeForm.onsubmit=async event=>{
     state=await api('resize',{wing:roomWing,num,side,capacity});
     const cachedRoom=wing===roomWing && rooms.find(room=>room.num===num && room.side===side);
     if(cachedRoom){
-      cachedRoom.capacity=state.me.capacity;
+      for(const room of rooms){
+        if(room.side===side && room.num%100===num%100)room.capacity=state.me.capacity;
+      }
       renderRooms();
       if(activePage==='roomPage')renderRoomMeta(roomWing,cachedRoom);
     }
@@ -425,12 +432,48 @@ function renderAdmin(){
   }
   if(!list.childElementCount)list.textContent='Жильцов не найдено.';
 }
+function renderConflicts(groups){
+  const panel=$('capacityConflicts');
+  panel.replaceChildren();
+  panel.hidden=!groups.length;
+  if(!groups.length)return;
+  const title=document.createElement('h3');
+  title.textContent='Расхождения во вместимости';
+  panel.append(title);
+  for(const group of groups){
+    const row=document.createElement('fieldset'), label=document.createElement('legend');
+    label.textContent='Корпус '+group.wing+' · '+group.reports.map(r=>r.num+group.side+' — '+r.capacity).join(', ');
+    row.append(label);
+    for(const capacity of [2,3,4]){
+      const button=document.createElement('button');
+      button.className='link';
+      button.textContent=capacity+' места';
+      button.onclick=async()=>{
+        if(!window.confirm('Установить '+capacity+' места для этих комнат на всех этажах?'))return;
+        row.disabled=true;
+        try{
+          const result=await api('resolve-capacity',{...group,capacity});
+          renderConflicts(result.conflicts);
+          $('adminStatus').textContent='Вместимость синхронизирована.';
+          const fresh=await api('state');
+          state=fresh;
+          if(state.me){dashboard();if(activePage==='profile')renderProfile();}
+          else edit();
+        }catch(error){row.disabled=false;$('adminStatus').textContent=error.message;}
+      };
+      row.append(button);
+    }
+    panel.append(row);
+  }
+}
 $('adminSearch').oninput=renderAdmin;
 $('adminPanel').ontoggle=async()=>{
   if(!$('adminPanel').open)return;
   $('adminList').replaceChildren();$('adminStatus').textContent='Загрузка…';
   try{
-    adminPeople=(await api('admin-list')).people;
+    const result=await api('admin-list');
+    adminPeople=result.people;
+    renderConflicts(result.conflicts);
     $('adminStatus').textContent='';renderAdmin();
   }catch(error){$('adminStatus').textContent=error.message;}
 };
