@@ -181,9 +181,7 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem(400,"Некорректный запрос.")
             raw = self.headers.get("Authorization","")
             auth = validate_init_data(raw[4:],TOKEN) if raw.startswith("tma ") else None
-            if DEMO:
-                user = {"id":1,"first_name":"Гость"}
-            elif auth and int(auth["auth_date"]) <= time.time()+30 and isinstance(auth.get("user"),dict) and type(auth["user"].get("id")) is int and auth["user"].get("first_name"):
+            if auth and int(auth["auth_date"]) <= time.time()+30 and isinstance(auth.get("user"),dict) and type(auth["user"].get("id")) is int and auth["user"].get("first_name"):
                 user = auth["user"]
             else:
                 raise Problem(401,"Открой приложение заново через Telegram.")
