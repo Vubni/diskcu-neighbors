@@ -40,7 +40,7 @@ form.onsubmit=async e=>{
   } catch(err){$('status').textContent=err.message;} finally{$('submit').disabled=false;}
 };
 function dashboard(){
-  const m=state.me; $('visible').checked=Boolean(state.visible); form.hidden=true; $('pages').hidden=false; if(!activePage || activePage==='form') showPage('directory');
+  const m=state.me; form.hidden=true; $('pages').hidden=false; if(!activePage || activePage==='form') showPage('directory');
   $('headline').textContent=m.wing+' · '+m.num+m.side;
   $('kicker').textContent='Твоя комната · этаж '+Math.floor(m.num/100);
   $('status').textContent=demo?'Демо с вымышленными соседями':'';
@@ -122,7 +122,6 @@ function renderProfile(){
   $('myWing').textContent=m.wing;$('myFloor').textContent=Math.floor(m.num/100);$('myRoom').textContent=m.num+m.side;
   const occupied=1+state.neighbors.filter(p=>p.wing===m.wing&&p.num===m.num&&p.side===m.side).length;
   $('occupancy').textContent='Занято мест: '+occupied+' из '+m.capacity;
-  $('visible').checked=Boolean(state.visible);
 }
 function chips(container,values,current,choose){
   container.replaceChildren();
@@ -159,15 +158,9 @@ async function openRoom(room){
   const list=$('roomPeople');list.textContent='Загрузка…';
   try{
     const {people}=await api('residents',{wing,num:room.num,side:room.side});if(version!==roomVersion)return;
-    list.replaceChildren();if(!people.length)list.textContent=room.occupied?'Пока никто не открыл свой профиль для обзора.':'Пока никто не зарегистрировался.';
+    list.replaceChildren();if(!people.length)list.textContent='Пока никто не зарегистрировался.';
     for(const resident of people)person(resident,list);
   }catch(e){if(version===roomVersion)list.textContent=e.message;}
 }
 $('backRoom').onclick=()=>showPage('explore');
-$('visible').onchange=async e=>{
-  const checkbox=e.target, next=checkbox.checked;checkbox.disabled=true;
-  try{const r=await api('visibility',{visible:next});state.visible=r.visible;}
-  catch(err){checkbox.checked=!next;$('status').textContent=err.message;}
-  finally{checkbox.disabled=false;}
-};
 init();

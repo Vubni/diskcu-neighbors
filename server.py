@@ -43,8 +43,6 @@ def setup():
         db.executescript("""
         CREATE INDEX IF NOT EXISTS residents_room ON people(wing,num,side);
         CREATE INDEX IF NOT EXISTS residents_floor ON people((num/100));
-        CREATE TABLE IF NOT EXISTS public_profiles (
-          id INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE);
         """)
         if DEMO:
             for uid, name, wing, num, side in [
@@ -66,20 +64,11 @@ def api(db, route, data, user):
     uid = user["id"]
     name = " ".join(filter(None, [user["first_name"], user.get("last_name")]))
     profile = (name, user.get("username"), user.get("photo_url"))
-    if route in ("browse","residents","visibility"):
+    if route in ("browse","residents"):
         if not db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone():
             raise Problem(403,"Сначала укажи свою комнату.")
-        if route == "visibility":
-            visible = data.get("visible")
-            if type(visible) != bool:
-                raise Problem(400,"Проверь настройку профиля.")
-            if visible:
-                db.execute("INSERT OR IGNORE INTO public_profiles VALUES (?)",(uid,))
-            else:
-                db.execute("DELETE FROM public_profiles WHERE id=?",(uid,))
-            return {"visible":visible}
         if route == "residents":
-            rows = db.execute("""SELECT p.* FROM people p JOIN public_profiles USING(id)
+            rows = db.execute("""SELECT * FROM people
                                  WHERE (wing,num,side)=(?,?,?) ORDER BY name,id""",address(data))
             return {"people":[dict(r) for r in rows]}
         wing = data.get("wing")
@@ -117,7 +106,7 @@ def api(db, route, data, user):
         return {"me":None,"neighbors":[]}
     rows = db.execute("SELECT * FROM people WHERE id!=? AND (wing=? OR num/100=?) ORDER BY name,id",
                       (uid, me["wing"], me["num"]//100))
-    return {"visible":bool(db.execute("SELECT 1 FROM public_profiles WHERE id=?", (uid,)).fetchone()), "me":dict(me), "neighbors":[dict(r) for r in rows]}
+    return {"me":dict(me), "neighbors":[dict(r) for r in rows]}
 
 
 def load_assets():
