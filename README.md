@@ -42,6 +42,22 @@ VPS забирает код из публичного GitHub по HTTPS. Для 
 обслуживания базы и настройки профиля бота запускаются отдельно.
 Журнал выкладки доступен через `journalctl -u diskcu-neighbors-release.service`.
 
+### Как запустить тесты
+
+Проверки API, бота и механизма выкладки запускаются через Python.
+Браузерные тесты проходят в мобильных Chromium и WebKit. Для них нужен Node.js 22.
+
+```sh
+python3 -m unittest discover -s tests -v
+npm ci --ignore-scripts
+npx playwright install chromium webkit
+npm run test:browser
+```
+
+Тесты используют временную SQLite и тестовые данные Telegram. Они проверяют вход,
+заселение и смену комнаты, вместимость, карту, действия администратора, ответы
+бота и откат при сбое выкладки.
+
 ## Материалы
 
 - [Макеты и скриншоты карты](references/)

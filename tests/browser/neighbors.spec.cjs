@@ -1,0 +1,133 @@
+const { createHmac } = require("node:crypto");
+const { expect, test } = require("@playwright/test");
+const { BASE_URL, FIXTURE_TOKEN } = require("./settings.cjs");
+
+function signedInitData(user) {
+  const values = {
+    auth_date: String(Math.floor(Date.now() / 1000)),
+    query_id: `test-${user.id}`,
+    user: JSON.stringify(user),
+  };
+  const message = Object.entries(values).map(([name, value]) => `${name}=${value}`).join("\n");
+  const key = createHmac("sha256", "WebAppData").update(FIXTURE_TOKEN).digest();
+  const hash = createHmac("sha256", key).update(message).digest("hex");
+  return new URLSearchParams({ ...values, hash }).toString();
+}
+
+function projectOffset(testInfo) {
+  return testInfo.project.name === "mobile-webkit" ? 1 : 0;
+}
+
+async function start(page, user) {
+  const errors = [];
+  page.on("pageerror", error => errors.push(error.message));
+  const initData = user ? signedInitData(user) : "";
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (/\/telegram-web-app(?:\.[a-f0-9]{12})?\.js$/.test(url.pathname)) {
+      return route.fulfill({
+        contentType: "application/javascript",
+        body: `window.Telegram = { WebApp: {
+          initData: ${JSON.stringify(initData)}, colorScheme: "dark",
+          ready() {}, expand() {}, onEvent() {}, openTelegramLink() {},
+        } };`,
+      });
+    }
+    return url.origin === BASE_URL ? route.continue() : route.abort();
+  });
+  await page.goto("/");
+  return errors;
+}
+
+async function join(request, user, block) {
+  const response = await request.post("/api/join", {
+    data: { wing: "A", num: block, side: "a", capacity: 3 },
+    headers: { Authorization: "tma " + signedInitData(user) },
+  });
+  await expect(response).toBeOK();
+}
+
+test("registers in Telegram, changes capacity and keeps the room after reload", async ({ page }, testInfo) => {
+  const offset = projectOffset(testInfo);
+  const block = 305 + offset;
+  const user = { id: 7001 + offset, first_name: "Тестовый жилец", username: "test_resident" };
+  const errors = await start(page, user);
+
+  await page.getByLabel("Номер блока").fill(String(block));
+  await page.getByRole("button", { name: /Продолжить/ }).click();
+  await page.locator("#capacity").fill("3");
+  await page.getByRole("button", { name: /Заселиться/ }).click();
+  await expect(page.getByRole("heading", { name: "Мой профиль" })).toBeVisible();
+  await expect(page.locator("#myName")).toHaveText(user.first_name);
+  await expect(page.locator("#myRoom")).toHaveText(`${block}a`);
+  await expect(page.locator("#occupancy")).toHaveText(/1\s*\/\s*3/);
+
+  await page.getByRole("button", { name: /Изменить вместимость/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Вместимость комнаты" });
+  await dialog.locator("label").filter({ hasText: /^4$/ }).click();
+  await dialog.getByRole("button", { name: "Сохранить" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("#occupancy")).toHaveText(/1\s*\/\s*4/);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Профиль", exact: true }).click();
+  await expect(page.locator("#myRoom")).toHaveText(`${block}a`);
+  await expect(page.locator("#occupancy")).toHaveText(/1\s*\/\s*4/);
+  expect(errors).toEqual([]);
+});
+
+test("shows neighbors and opens the correct room on plan and corridor", async ({ page, request }, testInfo) => {
+  const offset = projectOffset(testInfo);
+  const block = 309 + offset;
+  const user = { id: 7101 + offset, first_name: "Сосед с картой" };
+  const neighbor = { id: 7201 + offset, first_name: "Тестовый сосед" };
+  await join(request, user, block);
+  await join(request, neighbor, block);
+  const errors = await start(page, user);
+
+  await expect(page.locator("#list").getByText(neighbor.first_name, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Карта", exact: true }).click();
+  const search = page.getByRole("searchbox", { name: "Номер комнаты или блока" });
+  await search.fill("299а");
+  await page.getByRole("button", { name: "Найти", exact: true }).click();
+  await expect(search).toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("#mapSearchError")).toBeVisible();
+
+  await search.fill(`${block}а`);
+  await page.getByRole("button", { name: "Найти", exact: true }).click();
+  await expect(search).toHaveAttribute("aria-invalid", "false");
+  const sheet = page.getByRole("region", { name: "Выбранный блок" });
+  await expect(sheet.getByRole("heading", { name: `Блок ${block}` })).toBeVisible();
+  await sheet.locator("button[data-room]").filter({ hasText: new RegExp(`${block}\\.a`) }).click();
+  const room = page.getByRole("dialog");
+  await expect(room.getByRole("heading", { name: `Комната ${block}.a` })).toBeVisible();
+  await expect(room.getByText(neighbor.first_name, { exact: true })).toBeVisible();
+  await room.getByRole("button", { name: "Закрыть", exact: true }).click();
+  await expect(room).toBeHidden();
+  await sheet.getByRole("button", { name: "Закрыть карточку блока" }).click();
+
+  await page.getByRole("button", { name: "Коридор", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Коридор", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("#mapStage svg.aisle")).toBeVisible();
+  await page.getByRole("button", { name: /Моя комната/ }).click();
+  await expect(sheet.getByRole("heading", { name: `Блок ${block}` })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("opens a public preview without resident API calls and remembers the chosen theme", async ({ page }) => {
+  const requests = [];
+  page.on("request", req => {
+    if (new URL(req.url()).pathname.startsWith("/api/")) requests.push(req.url());
+  });
+  const errors = await start(page);
+  await expect(page.locator("#status")).toContainText("Режим просмотра");
+  await expect(page.getByRole("button", { name: "Тёмная тема" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "Светлая тема" }).click();
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await page.reload();
+  await expect(page.locator("#status")).toContainText("Режим просмотра");
+  await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
+  await expect(page.getByRole("button", { name: "Светлая тема" })).toHaveAttribute("aria-pressed", "true");
+  expect(requests).toEqual([]);
+  expect(errors).toEqual([]);
+});
