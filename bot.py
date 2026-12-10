@@ -30,7 +30,11 @@ def run():
                 if msg.get("chat",{}).get("type") == "private" and msg.get("text","").split("@")[0].split()[:1] == ["/start"]:
                     try:
                         call("sendMessage",chat_id=msg["chat"]["id"],
-                             text="Привет! Укажи свою комнату и посмотри, кто живёт рядом.",
+                             parse_mode="HTML",
+                             text=("<b>Кто живёт рядом?</b> 👋\n\n"
+                                   "Выбери свой блок и комнату, например <b>A · 302a</b>. "
+                                   "Увидишь, с кем делишь комнату, кто живёт в твоём блоке "
+                                   "и кого можно встретить на этаже."),
                              reply_markup={"inline_keyboard":[[{"text":"Найти соседей","web_app":{"url":URL}}]]})
                     except HTTPError as err:
                         if err.code != 403:
