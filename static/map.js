@@ -306,6 +306,7 @@ const buildingMap = (() => {
   const upperDPlaces={
     stairs:[[204,485,65,112],[884,512,113,77]],
     lifts:[[151,453,42,66],[1243,602,43,38]],
+    kitchen:[[630,456,80,105]],
     corridorPath:[
       'M45 553V623H1056V162 M1056 162H950 M1056 162H1168',
       'M1056 257H969 M1056 347H1143 M1056 388H967 M1056 471H1143 M1056 549H996',
@@ -370,9 +371,9 @@ const buildingMap = (() => {
           'M294 600H345V569H397 M411 612H469V577H515 M535 610H646V568H690'
         ].join(' ')
       },
-      2:{...upperDPlaces,kitchen:[[630,456,80,105]],
-         kitchenLocation:'Рядом с 211.b, со стороны основного коридора'},
-      3:upperDPlaces,4:upperDPlaces
+      ...Object.fromEntries(dLevels.map(level=>[level,{
+        ...upperDPlaces,kitchenLocation:'Рядом с '+level+'11.b, со стороны основного коридора'
+      }]))
     }
   };
   const buildings={
