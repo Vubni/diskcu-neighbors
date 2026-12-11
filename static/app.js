@@ -50,7 +50,7 @@ function preview(route,data){
   const [me,...others]=samplePeople;
   if(route==='state')return {me:{...me,capacity:3},neighbors:others.filter(p=>p.wing===me.wing && Math.floor(p.num/100)===Math.floor(me.num/100))};
   const residents=samplePeople.filter(p=>p.wing===data.wing);
-  if(route==='residents')return {people:residents.filter(p=>p.num===data.num && p.side===data.side)};
+  if(route==='residents')return {people:residents.filter(p=>p.num===data.num && (!data.side || p.side===data.side))};
   if(route==='browse'){
     const rooms=new Map();
     for(const person of residents){
@@ -62,13 +62,23 @@ function preview(route,data){
       room.occupied++;
       room.preview.push(person);
     }
+    for(const room of buildingMap.catalog(data.wing)){
+      if(!room.side){
+        const aliases=['a','b'].map(s=>rooms.get(room.num+s)).filter(Boolean);
+        for(const side of ['a','b'])rooms.delete(room.num+side);
+        rooms.set(String(room.num),{...room,capacity:aliases[0]?.capacity??null,
+          occupied:aliases.reduce((sum,r)=>sum+r.occupied,0),preview:aliases.flatMap(r=>r.preview).slice(0,3)});
+      }else if(!rooms.has(room.num+room.side)){
+        rooms.set(room.num+room.side,{...room,capacity:null,occupied:0,preview:[]});
+      }
+    }
     return {rooms:[...rooms.values()].sort((a,b)=>a.num-b.num || a.side.localeCompare(b.side))};
   }
   throw Error('Указать свою комнату можно в Telegram.');
 }
-async function api(route, data={}) {
+async function api(route, data={}, signal) {
   if(demo)return preview(route,data);
-  const response = await fetch('/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'tma '+(tg?.initData||'')},body:JSON.stringify(data)});
+  const response = await fetch('/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'tma '+(tg?.initData||'')},body:JSON.stringify(data),signal});
   const result = await response.json();
   if (!response.ok) throw Error(result.error||'Не удалось загрузить данные.');
   return result;
@@ -76,6 +86,11 @@ async function api(route, data={}) {
 function resetCheck() {
   version++; checked=false; $('capacityRow').hidden=true; $('capacity').required=false; $('capacity').value='';
   $('submit').firstChild.textContent='Продолжить '; $('status').textContent=demo?'Режим просмотра · Жильцы вымышлены. Указать свою комнату можно в Telegram.':'';
+  if(!state.me && state.removedRoom){
+    const {wing,num,side}=state.removedRoom;
+    $('status').textContent='Мы обновили список комнат. Регистрация по адресу '+wing+' · '+num+side+
+      ' снята. Выбери свою комнату, чтобы снова видеть соседей.';
+  }
 }
 function edit() {
   if(demo)return;
@@ -189,9 +204,20 @@ function person(p,target=$('list'),label=p.name){
 }
 $('edit').onclick=edit; $('cancel').onclick=()=>{resetCheck();dashboard();showPage('profile');};
 async function init(){
+  retryStartup.hidden=true;
+  $('status').textContent='Загрузка…';
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),startupTimeoutMs);
   try{
-    state=await api('state'); $('edit').hidden=demo; if(state.me) dashboard();else edit();
-  }catch(err){$('status').textContent=err.message;}
+    state=await api('state',{},controller.signal);
+    $('edit').hidden=demo;
+    if(state.me) dashboard();else edit();
+  }catch(err){
+    const networkError=controller.signal.aborted || err instanceof TypeError;
+    showStartupError(networkError ? 'Не удалось загрузить данные. Проверь подключение или попробуй другую сеть.' : err.message);
+  }finally{
+    clearTimeout(timer);
+  }
 }
 document.addEventListener('visibilitychange',async()=>{
   if(demo||document.hidden||$('directory').hidden)return;
@@ -331,12 +357,12 @@ async function loadWing(value){
 }
 const residentForms=new Intl.PluralRules('ru');
 function occupancyRatio(occupied,capacity){
-  return occupied+'/'+capacity;
+  return occupied+'/'+(capacity??'?');
 }
 function totalOccupancy(items){
   const occupied=items.reduce((sum,room)=>sum+room.occupied,0);
   const capacity=items.reduce((sum,room)=>sum+room.capacity,0);
-  return occupancyRatio(occupied,capacity);
+  return occupancyRatio(occupied,items.some(room=>room.capacity==null)?null:capacity);
 }
 function displayTotal(prefix,label,items){
   $(prefix+'Label').textContent=label;
@@ -390,7 +416,7 @@ async function openRoom(room){
   const list=$('roomPeople');list.textContent='Загрузка…';
   const address={wing,num:room.num,side:room.side};
   const m=state.me;
-  $('roomResize').hidden=demo || m.wing!==wing || m.num!==room.num || m.side!==room.side;
+  $('roomResize').hidden=demo || m.wing!==wing || m.num!==room.num || (room.side && m.side!==room.side);
   renderRoomMeta(address.wing,room);
   try{
     let {people}=await api('residents',address);
@@ -570,4 +596,10 @@ $('adminRetry').onclick=loadAdmin;
 $('adminPanel').ontoggle=()=>{
   if($('adminPanel').open)loadAdmin();
 };
-init();
+clearTimeout(scriptLoadTimer);
+if(webApp){
+  retryStartup.onclick=init;
+  init();
+}else{
+  showStartupError('Не удалось загрузить скрипт Telegram. Проверь подключение или попробуй другую сеть.');
+}
