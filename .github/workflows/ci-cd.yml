@@ -11,17 +11,42 @@ permissions:
   contents: read
 
 jobs:
-  check:
-    name: Python, JavaScript and HTTP smoke test
+  backend:
+    name: Python ${{ matrix.python }} · API, bot and release
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ['3.10', '3.13']
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: ${{ matrix.python }}
       - run: |
-          python3 -m compileall -q auth.py bot.py server.py deploy
-          for file in static/*.js; do node --check "$file"; done
+          python3 -m compileall -q auth.py bot.py server.py deploy tests
           sh -n deploy/install.sh
           python3 deploy/test_agreements.py
           python3 deploy/smoke.py
+          python3 -m unittest discover -s tests -v
+
+  browser:
+    name: Mobile Chromium and WebKit
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+      - run: |
+          for file in static/*.js; do node --check "$file"; done
+          npm ci --ignore-scripts
+      - run: npx --no-install playwright install --with-deps chromium webkit
+      - run: npm run test:browser

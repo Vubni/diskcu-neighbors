@@ -1,0 +1,71 @@
+import importlib
+import io
+import os
+import unittest
+from unittest.mock import call, patch
+from urllib.error import HTTPError, URLError
+
+
+TEST_URL = "https://example.test/mini-app"
+
+
+class StopPolling(Exception):
+    pass
+
+
+def private_update(update_id, text, chat_id=7):
+    return {"update_id": update_id, "message": {"chat": {"type": "private", "id": chat_id}, "text": text}}
+
+
+class BotTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        with patch.dict(os.environ, {"BOT_TOKEN": "fixture-token", "APP_URL": TEST_URL}):
+            cls.bot = importlib.import_module("bot")
+        cls.token = patch.multiple(cls.bot, TOKEN="fixture-token", URL=TEST_URL)
+        cls.token.start()
+        cls.addClassCleanup(cls.token.stop)
+
+    def run_until_stopped(self):
+        with self.assertRaises(StopPolling):
+            self.bot.run()
+
+    def test_menu_commands_and_start_button_point_at_the_mini_app(self):
+        updates = [
+            private_update(10, "Хочу открыть приложение"),
+            {"update_id": 11, "message": {"chat": {"type": "group", "id": 20}, "text": "/start"}},
+            private_update(12, "/start@disk_new_bot payload"),
+        ]
+        with patch.object(self.bot, "call", side_effect=[True, True, updates, True, StopPolling]) as telegram:
+            self.run_until_stopped()
+        menu, commands, first_poll, reply, next_poll = telegram.call_args_list
+        self.assertEqual(menu.args, ("setChatMenuButton",))
+        self.assertEqual(menu.kwargs["menu_button"]["web_app"]["url"], TEST_URL)
+        self.assertEqual(commands.args, ("setMyCommands",))
+        self.assertEqual(commands.kwargs["commands"][0]["command"], "start")
+        self.assertEqual(first_poll.kwargs["offset"], 0)
+        self.assertEqual(reply.args, ("sendMessage",))
+        self.assertEqual(reply.kwargs["chat_id"], 7)
+        self.assertEqual(reply.kwargs["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"], TEST_URL)
+        self.assertEqual(next_poll.kwargs["offset"], 13)
+
+    def test_blocked_chat_advances_offset_and_does_not_stop_later_updates(self):
+        updates = [private_update(25, "/start", chat_id=1), private_update(26, "/start", chat_id=2)]
+        blocked = HTTPError(TEST_URL, 403, "Forbidden", {}, None)
+        with patch.object(self.bot, "call", side_effect=[True, True, updates, blocked, True, StopPolling]) as telegram:
+            self.run_until_stopped()
+        self.assertEqual(telegram.call_args_list[-2].kwargs["chat_id"], 2)
+        self.assertEqual(telegram.call_args_list[-1].kwargs["offset"], 27)
+
+    def test_polling_honors_retry_after_and_recovers(self):
+        throttled = HTTPError(
+            TEST_URL, 429, "Too Many Requests", {}, io.BytesIO(b'{"parameters":{"retry_after":3}}'),
+        )
+        with (
+            patch.object(self.bot, "call", side_effect=[True, True, throttled, URLError("temporary"), [], StopPolling]) as telegram,
+            patch.object(self.bot.time, "sleep") as sleep,
+        ):
+            self.run_until_stopped()
+        self.assertEqual(sleep.call_args_list, [call(3), call(6)])
+        self.assertEqual([entry.args[0] for entry in telegram.call_args_list].count("setChatMenuButton"), 1)
+        self.assertEqual(telegram.call_args_list[-1].kwargs["offset"], 0)
