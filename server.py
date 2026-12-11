@@ -51,6 +51,54 @@ def planned_addresses():
                 yield wing, num, side
 
 
+POLICY_VERSION = "2026-12-11"
+INACTIVE_DAYS = 180
+
+
+def setup_privacy(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS resident_privacy (
+        id INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
+        last_open INTEGER NOT NULL, consent_version TEXT, consent_at INTEGER)""")
+    # Old registrations get a full semester to return. Never infer consent from migration.
+    db.execute("""INSERT OR IGNORE INTO resident_privacy(id,last_open)
+                  SELECT id,? FROM people""", (int(time.time()),))
+    db.execute("""CREATE VIEW IF NOT EXISTS directory_people AS
+                  SELECT p.* FROM people p JOIN resident_privacy r USING(id)
+                  WHERE r.consent_version='2026-12-11'""")
+    if notices_exist(db):
+        columns = {r["name"] for r in db.execute("PRAGMA table_info(room_removal_notices)")}
+        if "created_at" not in columns:
+            db.execute("ALTER TABLE room_removal_notices ADD COLUMN created_at INTEGER")
+        db.execute("UPDATE room_removal_notices SET created_at=? WHERE created_at IS NULL",(int(time.time()),))
+
+
+def notices_exist(db):
+    return db.execute("SELECT 1 FROM sqlite_master WHERE name='room_removal_notices' AND type='table'").fetchone()
+
+
+def expire_profiles(db, now):
+    if notices_exist(db):
+        db.execute("UPDATE room_removal_notices SET created_at=? WHERE created_at IS NULL",(now,))
+        db.execute("DELETE FROM room_removal_notices WHERE created_at<=?",(now-30*86400,))
+    db.execute("""DELETE FROM people WHERE id IN
+                  (SELECT id FROM resident_privacy WHERE last_open<=?)""",(now-INACTIVE_DAYS*86400,))
+
+
+class ResidentServer(ThreadingHTTPServer):
+    next_cleanup = 0
+
+    def service_actions(self):
+        super().service_actions()
+        if time.monotonic() >= self.next_cleanup:
+            try:
+                with closing(connect()) as db, db:
+                    expire_profiles(db,int(time.time()))
+                self.next_cleanup = time.monotonic()+3600
+            except sqlite3.Error:
+                self.next_cleanup = time.monotonic()+60
+                print("Resident cleanup will retry.",flush=True)
+
+
 def setup():
     with closing(connect()) as db, db:
         db.executescript("""
@@ -66,6 +114,8 @@ def setup():
         CREATE INDEX IF NOT EXISTS residents_room ON people(wing,num,side);
         CREATE INDEX IF NOT EXISTS residents_floor ON people((num/100));
         """)
+        setup_privacy(db)
+        setup_agreements(db)
         db.execute("UPDATE rooms SET capacity=2 WHERE capacity<2")
         db.execute("UPDATE rooms SET capacity=4 WHERE capacity>4")
         # Capacity reports remain separate, so an unmapped capacity is genuinely unknown.
@@ -132,8 +182,103 @@ def conflicts(db):
     ]
 
 
+def setup_agreements(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS agreements (
+        wing TEXT NOT NULL, num INTEGER NOT NULL, area TEXT NOT NULL,
+        topic INTEGER NOT NULL, choices TEXT NOT NULL, prior TEXT,
+        revision TEXT NOT NULL, votes TEXT NOT NULL,
+        PRIMARY KEY (wing,num,area,topic))""")
+    # Keep membership changes atomic, including removals by maintenance tools.
+    def affected(alias):
+        singles = ",".join(map(str, sorted(SINGLE_ROOMS_A)))
+        return (f"wing={alias}.wing AND num={alias}.num AND (area='block' OR "
+                f"area={alias}.side OR ({alias}.wing='A' AND {alias}.num IN ({singles})))")
+    for event, condition, changed in [
+        ("insert", "", affected("NEW")), ("delete", "", affected("OLD")),
+        ("update", "WHEN (OLD.wing,OLD.num,OLD.side)!=(NEW.wing,NEW.num,NEW.side)",
+         f"(({affected('OLD')}) != ({affected('NEW')}))"),
+    ]:
+        db.execute(f"""CREATE TRIGGER IF NOT EXISTS agreement_members_{event}
+            AFTER {event} ON people {condition} BEGIN
+            UPDATE agreements SET votes='[]', prior=NULL, revision=hex(randomblob(16))
+              WHERE {changed};
+            DELETE FROM agreements WHERE ({changed}) AND NOT EXISTS (
+              SELECT 1 FROM people p WHERE p.wing=agreements.wing AND p.num=agreements.num
+                AND (agreements.area IN ('block','single') OR p.side=agreements.area));
+            END""")
+
+
+def agreement_api(db, data, uid):
+    db.execute("BEGIN IMMEDIATE")
+    me = db.execute("SELECT wing,num,side FROM people WHERE id=?", (uid,)).fetchone()
+    if not me or list(me) != data.get("address"):
+        raise Problem(403, "Адрес изменился. Открой раздел «Соседи» заново.")
+    wing, num, side = me
+    scope = data.get("scope")
+    if scope not in ("room", "block"):
+        raise Problem(400, "Выбери комнату или блок.")
+    area = "block" if scope == "block" else "single" if is_single(wing,num) else side
+    total = db.execute("""SELECT count(*) FROM directory_people WHERE wing=? AND num=?
+                          AND (? IN ('block','single') OR side=?)""",(wing,num,area,side)).fetchone()[0]
+    key = wing,num,area
+    action = data.get("action","list")
+    if action != "list":
+        topic = data.get("topic")
+        limits = [(6,4,3),(4,4),(4,3),(6,4),(3,3),(3,3),(4,3),(4,2)]
+        if type(topic) != int or topic not in (range(4) if scope=="room" else range(4,8)):
+            raise Problem(400,"Неизвестная тема.")
+        if total < 2:
+            raise Problem(409,"Подожди, пока зарегистрируется сосед.")
+        where = " WHERE (wing,num,area,topic)=(?,?,?,?)"
+        full_key = (*key,topic)
+        row = db.execute("SELECT * FROM agreements"+where, full_key).fetchone()
+        if data.get("revision") != (row["revision"] if row else None):
+            raise Problem(409,"Пункт изменился. Открой договорённости ещё раз.")
+        if action == "propose":
+            choices = data.get("choices")
+            if (not isinstance(choices,list) or len(choices)!=len(limits[topic]) or
+                    any(type(v)!=int or not 0<=v<n for v,n in zip(choices,limits[topic]))):
+                raise Problem(400,"Проверь выбранные варианты.")
+            if (topic,choices[0]) in {(0,5),(1,2),(1,3),(2,3),(3,3)}:
+                choices = [choices[0]] + [0]*(len(choices)-1)
+            values = json.dumps(choices)
+            if not row or values != row["choices"]:
+                prior = row["choices"] if row and len(json.loads(row["votes"]))==total else row["prior"] if row else None
+                db.execute("INSERT OR REPLACE INTO agreements VALUES (?,?,?,?,?,?,hex(randomblob(16)),?)",
+                           (*full_key,values,prior,json.dumps([uid])))
+        elif action == "confirm" and row:
+            votes = set(json.loads(row["votes"])) | {uid}
+            db.execute("UPDATE agreements SET votes=?,prior=?"+where,
+                       (json.dumps(sorted(votes)),None if len(votes)==total else row["prior"],*full_key))
+        else:
+            raise Problem(400,"Неизвестное действие.")
+    items = {}
+    for row in db.execute("SELECT * FROM agreements WHERE (wing,num,area)=(?,?,?)",key):
+        votes = json.loads(row["votes"])
+        items[row["topic"]] = dict(a=json.loads(row["choices"]), prior=json.loads(row["prior"]) if row["prior"] else None,
+                                   count=len(votes), mine=uid in votes, revision=row["revision"])
+    return dict(total=total,items=items)
+
+
 def api(db, route, data, user):
     uid = user["id"]
+    if route == "remove-profile":
+        db.execute("BEGIN IMMEDIATE")
+        db.execute("DELETE FROM people WHERE id=?",(uid,))
+        if notices_exist(db):
+            db.execute("DELETE FROM room_removal_notices WHERE id=?",(uid,))
+        return {"me":None,"neighbors":[]}
+    consent = db.execute("SELECT consent_version FROM resident_privacy WHERE id=?",(uid,)).fetchone()
+    accepted = bool(consent and consent[0]==POLICY_VERSION)
+    if route == "join" and not accepted and data.get("consent") != POLICY_VERSION:
+        raise Problem(400,"Для регистрации подтверди согласие на обработку данных.")
+    if not accepted and route not in ("join","lookup","state"):
+        raise Problem(403,"Сначала заверши регистрацию.")
+    if route == "state" and consent and not accepted:
+        old_room = db.execute("SELECT wing,num,side FROM people WHERE id=?",(uid,)).fetchone()
+        return {"me":None,"neighbors":[],"previousRoom":dict(old_room)}
+    if route == "agreements":
+        return agreement_api(db, data, uid)
     if route in ("admin-list", "evict", "resolve-capacity"):
         if uid != ADMIN_TELEGRAM_ID:
             raise Problem(403, "Доступно только администратору.")
@@ -167,17 +312,17 @@ def api(db, route, data, user):
             raise Problem(403,"Сначала укажи свою комнату.")
         if route == "residents":
             if data.get("side") == "" and data.get("wing") == "A" and type(data.get("num")) is int and data["num"] in SINGLE_ROOMS_A:
-                rows = db.execute("SELECT * FROM people WHERE wing='A' AND num=? ORDER BY name,id",
+                rows = db.execute("SELECT * FROM directory_people WHERE wing='A' AND num=? ORDER BY name,id",
                                   (data["num"],))
             else:
-                rows = db.execute("SELECT * FROM people WHERE (wing,num,side)=(?,?,?) ORDER BY name,id",
+                rows = db.execute("SELECT * FROM directory_people WHERE (wing,num,side)=(?,?,?) ORDER BY name,id",
                                   address(data))
             return {"people":[dict(r) for r in rows]}
         wing = data.get("wing")
         if wing not in ("A","B","C","D","E"):
             raise Problem(400,"Выбери корпус.")
         rows = db.execute("""SELECT r.num,r.side,r.capacity,p.id,p.name,p.photo
-                             FROM rooms r LEFT JOIN people p USING(wing,num,side)
+                             FROM rooms r LEFT JOIN directory_people p USING(wing,num,side)
                              WHERE r.wing=? AND (
                                  r.num BETWEEN 201 AND 221 OR
                                  r.num BETWEEN 301 AND 321 OR
@@ -232,6 +377,12 @@ def api(db, route, data, user):
             db.execute("INSERT INTO rooms VALUES (?,?,?,?)", (*key,capacity))
         db.execute("""INSERT INTO people VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
                     wing=excluded.wing,num=excluded.num,side=excluded.side""", (uid,*profile,*key))
+        db.execute("""INSERT INTO resident_privacy(id,last_open,consent_version,consent_at) VALUES (?,?,?,?)
+                      ON CONFLICT(id) DO UPDATE SET last_open=excluded.last_open,
+                      consent_version=excluded.consent_version,
+                      consent_at=CASE WHEN resident_privacy.consent_version IS excluded.consent_version
+                      THEN resident_privacy.consent_at ELSE excluded.consent_at END""",
+                   (uid,int(time.time()),POLICY_VERSION,int(time.time())))
     elif route == "resize":
         key = address(data)
         resident = db.execute("SELECT 1 FROM people WHERE id=? AND (wing,num,side)=(?,?,?)", (uid,*key)).fetchone()
@@ -246,6 +397,8 @@ def api(db, route, data, user):
 
     elif route != "state":
         raise Problem(404,"Страница не найдена.")
+    if accepted and route=="state":
+        db.execute("UPDATE resident_privacy SET last_open=? WHERE id=?",(int(time.time()),uid))
     old = db.execute("SELECT name,username,photo FROM people WHERE id=?", (uid,)).fetchone()
     if old and tuple(old) != profile:
         db.execute("UPDATE people SET name=?,username=?,photo=? WHERE id=?", (*profile,uid))
@@ -259,9 +412,18 @@ def api(db, route, data, user):
             if notice:
                 result["removedRoom"] = dict(notice)
         return result
-    rows = db.execute("SELECT * FROM people WHERE id!=? AND wing=? AND num/100=? ORDER BY name,id",
+    rows = db.execute("SELECT * FROM directory_people WHERE id!=? AND wing=? AND num/100=? ORDER BY name,id",
                       (uid, me["wing"], me["num"]//100))
-    return {"me":dict(me), "neighbors":[dict(r) for r in rows]}
+    room_area = "single" if is_single(me["wing"],me["num"]) else me["side"]
+    pending = {"room":0,"block":0}
+    count = {"room":0,"block":0}
+    for item in db.execute("SELECT area,votes FROM agreements WHERE wing=? AND num=? AND area IN (?, 'block')",
+                           (me["wing"],me["num"],room_area)):
+        area = "block" if item["area"]=="block" else "room"
+        count[area] += 1
+        if uid not in json.loads(item["votes"]):
+            pending["block" if item["area"]=="block" else "room"] += 1
+    return {"agreementCount":count,"agreementPending":pending,"me":dict(me,single=is_single(me["wing"],me["num"])), "neighbors":[dict(r) for r in rows]}
 
 
 def load_assets():
@@ -269,8 +431,8 @@ def load_assets():
     assets = {
         "/"+name: ((root/name).read_bytes(), mime)
         for names,mime in [
-            (("app.js","map.js","telegram-web-app.js"),"text/javascript"),
-            (("style.css","map.css"),"text/css"),
+            (("app.js","map.js","agreements.js","telegram-web-app.js"),"text/javascript"),
+            (("style.css","map.css","agreements.css"),"text/css"),
         ]
         for name in names
     }
@@ -280,6 +442,8 @@ def load_assets():
         url = path.replace(".", "."+fingerprint+".")
         page = page.replace('"'+path+'"', '"'+url+'"')
         assets[url] = assets[path]
+    assets["/consent"] = ((root/"consent.html").read_bytes(),"text/html")
+    assets["/privacy"] = ((root/"privacy.html").read_bytes(),"text/html")
     assets["/"] = (page.encode(),"text/html")
     return assets
 
@@ -356,5 +520,5 @@ if __name__ == "__main__":
     if not DEMO and not TOKEN:
         raise SystemExit("Set BOT_TOKEN or use DEMO=1 for local preview")
     setup()
-    ThreadingHTTPServer(("127.0.0.1" if DEMO else os.getenv("HOST","127.0.0.1"),
+    ResidentServer(("127.0.0.1" if DEMO else os.getenv("HOST","127.0.0.1"),
                          int(os.getenv("PORT","8787"))), Handler).serve_forever()
