@@ -20,6 +20,23 @@ DEMO=1 python3 -B server.py
 
 `deploy/install.sh` рассчитан на Linux с systemd и уже работающим Caddy в Docker. Он ожидает проект в `/opt/diskcu-neighbors`, настройки из `.env.example` в `/etc/diskcu-neighbors.env` и переменные `APP_HOST`, `PROXY_NETWORK`, `PROXY_CONTAINER` и `PROXY_SITES_DIR` в окружении установщика. `APP_HOST` — домен без `https://`, `PROXY_SITES_DIR` — каталог файлов сайтов, подключённых в конфигурацию Caddy.
 
+## Диагностика запуска
+
+На экране ошибки указан одноразовый код запуска. В журнале веб-службы тот же код
+стоит после `launch=`. Для поиска по минуте укажи дату и время с часовым поясом:
+
+```sh
+journalctl -u diskcu-neighbors-web.service --since '2026-12-11 16:30:00 Europe/Moscow' --until '2026-12-11 16:32:00 Europe/Moscow' -o short-iso | grep miniapp_startup
+```
+
+`page_requested` означает, что запрос страницы дошёл до сервера, `page_js` — браузер
+начал выполнять страницу. Браузер присылает события по возможности, поэтому пропуск
+события сам по себе не доказывает сбой. `init_data_missing` означает запуск из Telegram
+без данных входа. `state_http_401` означает отказ при проверке входа.
+`state_http_200` и затем `ui_ready` означают, что сервер ответил и интерфейс открылся.
+`render_failed` означает ошибку показа уже полученных данных.
+В диагностических событиях сохраняются только случайный код и этап запуска.
+
 ## CI/CD
 
 GitHub Actions проверяет Python, JavaScript, запуск веб-сервера и загрузку

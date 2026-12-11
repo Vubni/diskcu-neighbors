@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import sqlite3
 import time
 from contextlib import closing
@@ -450,8 +451,23 @@ TELEGRAM_SDK = ASSETS["/telegram-web-app.js"][0]
 TELEGRAM_SDK_GZIP = gzip.compress(TELEGRAM_SDK, mtime=0)
 
 
+STARTUP_EVENTS = {
+    "page_js", "scripts_timeout", "sdk_missing", "init_data_missing", "state_start",
+    "state_timeout", "state_failed", "render_failed", "preview_ready", "ui_ready",
+}
+STARTUP_ID = re.compile(r"[0-9a-f]{12}")
+
+
+def log_startup(launch, event):
+    print(f"miniapp_startup launch={launch} event={event}", flush=True)
+
+
 class Handler(BaseHTTPRequestHandler):
     def reply(self, status, body, mime="application/json", cache="no-store"):
+        if self.path == "/api/state":
+            launch = self.headers.get("X-Launch-Id", "")
+            if STARTUP_ID.fullmatch(launch):
+                log_startup(launch, f"state_http_{status}")
         is_sdk = body is TELEGRAM_SDK
         use_gzip = is_sdk and "gzip" in self.headers.get("Accept-Encoding", "").lower().replace(" ", "").split(",")
         if use_gzip:
@@ -477,6 +493,10 @@ class Handler(BaseHTTPRequestHandler):
         if path not in ASSETS:
             return self.reply(404,{})
         body,mime = ASSETS[path]
+        if path == "/":
+            launch = secrets.token_hex(6)
+            log_startup(launch, "page_requested")
+            return self.reply(200, body.replace(b"__LAUNCH_ID__", launch.encode()), mime)
         cache = "public, max-age=31536000, immutable" if path.count(".")==2 else "no-cache"
         self.reply(200,body,mime,cache)
 
@@ -490,6 +510,13 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             if not isinstance(data,dict):
                 raise Problem(400,"Некорректный запрос.")
+            if self.path == "/startup-event":
+                launch, event = data.get("launch"), data.get("event")
+                if not (isinstance(launch, str) and STARTUP_ID.fullmatch(launch)
+                        and isinstance(event, str) and event in STARTUP_EVENTS):
+                    raise Problem(400, "Некорректное событие.")
+                log_startup(launch, event)
+                return self.reply(200, {})
             raw = self.headers.get("Authorization","")
             auth = validate_init_data(raw[4:],TOKEN) if raw.startswith("tma ") else None
             if auth and int(auth["auth_date"]) <= time.time()+30 and isinstance(auth.get("user"),dict) and type(auth["user"].get("id")) is int and auth["user"].get("first_name"):
