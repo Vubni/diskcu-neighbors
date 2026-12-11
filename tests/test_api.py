@@ -176,6 +176,21 @@ class ApiTest(unittest.TestCase):
         people = self.post("residents", ROOM)["people"]
         self.assertCountEqual([person["id"] for person in people], [1, 2, 3, 4, 5])
 
+    def test_complete_building_d_floors_are_listed_with_single_rooms(self):
+        self.join(1, capacity=3)
+        rooms = self.post("browse", {"wing": "D"})["rooms"]
+        for floor in (2, 3, 4):
+            expected = {(floor * 100 + block, side)
+                        for block in range(1, 17)
+                        for side in (("",) if block in (3, 16) else ("a", "b"))}
+            actual = {(room["num"], room["side"]) for room in rooms if room["num"] // 100 == floor}
+            self.assertEqual(actual, expected)
+        address = {"wing": "D", "num": 203, "side": "b"}
+        state = self.join(2, address, capacity=3)
+        self.assertTrue(state["me"]["single"])
+        self.assertEqual([person["id"] for person in
+                          self.post("residents", {**address, "side": ""})["people"]], [2])
+
     def test_concurrent_first_registrations_keep_every_resident(self):
         residents = list(range(20, 28))
         with ThreadPoolExecutor(max_workers=8) as pool:

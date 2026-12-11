@@ -34,7 +34,7 @@ def connect():
 
 SINGLE_ROOMS = {
     "A": {202,213,218,303,314,319,403,414,419,503,514,519},
-    "D": {102,103,216},
+    "D": {102,103,203,216,303,316,403,416},
 }
 
 
@@ -48,12 +48,11 @@ def planned_addresses():
         ("A", 2, 1, 20), ("A", 3, 1, 21), ("A", 4, 1, 21),
         ("A", 5, 1, 21), ("B", 2, 1, 14), ("B", 3, 1, 14),
         ("B", 4, 1, 14), ("B", 5, 1, 14),
-        ("D", 1, 1, 5), ("D", 2, 6, 16),
+        ("D", 1, 1, 5), ("D", 2, 1, 16), ("D", 3, 1, 16), ("D", 4, 1, 16),
     ]:
         for block in range(first, last + 1):
             num = floor * 100 + block
-            lettered = ("b",) if (wing, num) == ("D", 206) else ("a", "b")
-            for side in (("",) if is_single(wing, num) else lettered):
+            for side in (("",) if is_single(wing, num) else ("a", "b")):
                 yield wing, num, side
 
 
