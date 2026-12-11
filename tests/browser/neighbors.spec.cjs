@@ -148,7 +148,10 @@ test("shows all blocks on the complete building D plans and opens newly mapped r
   await search.fill("206а");
   await page.getByRole("button", { name: "Найти", exact: true }).click();
   await expect(sheet.locator(".mapRoomLinks button[data-room='206.a']")).toBeVisible();
-  await sheet.getByRole("button", { name: "Закрыть карточку блока" }).click();
+  await page.getByRole("button", { name: "3 этаж" }).click();
+  await expect(blocks).toHaveCount(16);
+  await expect(blocks.filter({ hasText: "306" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("button", { name: "2 этаж" }).click();
 
   await page.getByRole("button", { name: "Коридор", exact: true }).click();
   await search.fill("203");

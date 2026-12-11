@@ -331,24 +331,27 @@ const buildingMap = (() => {
       'M1132 645H1236 M1140 712V696H1181V676H1236'
     ].join(' ')
   };
-  // The full D2 photo matches the layout and numbering on D4.
-  const secondD={...fourthD,...addressedPlan(fourthD,2)};
+  // D2–D4 share the same room outlines and numbering on the supplied plans.
+  const dLevels=[2,3,4];
   const upperDEntries={1:'right',2:'left',3:'right',4:'left',5:'right',6:'left'};
   const upperDSections=[[0,454,430],[365,890,430],[864,1300,24]];
   const buildingD={
-    atlas:{1:firstD,2:secondD,4:fourthD},
+    atlas:{1:firstD,...Object.fromEntries(dLevels.map(level=>[
+      level,{...fourthD,...addressedPlan(fourthD,level)}
+    ]))},
     entries:{
       1:{1:'left',2:'right',3:'right',4:'bottom',5:'bottom'},
-      2:upperDEntries,4:upperDEntries
+      2:upperDEntries,3:upperDEntries,4:upperDEntries
     },
     sectionBounds:{
       1:[[0,476,405],[470,901,425],[875,1300,95]],
-      2:upperDSections,4:upperDSections
+      2:upperDSections,3:upperDSections,4:upperDSections
     },
     layouts:{
       1:[[['105.a','105.b']],[['104.a','104.b']],[['101.a','101.b','102','103']]],
-      2:upperDLayout.map(section=>section.map(side=>side.map(room=>'2'+room.slice(1)))),
-      4:upperDLayout
+      ...Object.fromEntries(dLevels.map(level=>[level,
+        upperDLayout.map(section=>section.map(side=>side.map(room=>level+room.slice(1))))
+      ]))
     },
     landmarks:{
       1:{
@@ -369,7 +372,7 @@ const buildingMap = (() => {
       },
       2:{...upperDPlaces,kitchen:[[630,456,80,105]],
          kitchenLocation:'Рядом с 211.b, со стороны основного коридора'},
-      4:upperDPlaces
+      3:upperDPlaces,4:upperDPlaces
     }
   };
   const buildings={

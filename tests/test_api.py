@@ -179,7 +179,7 @@ class ApiTest(unittest.TestCase):
     def test_complete_building_d_floors_are_listed_with_single_rooms(self):
         self.join(1, capacity=3)
         rooms = self.post("browse", {"wing": "D"})["rooms"]
-        for floor in (2, 4):
+        for floor in (2, 3, 4):
             expected = {(floor * 100 + block, side)
                         for block in range(1, 17)
                         for side in (("",) if block in (3, 16) else ("a", "b"))}
