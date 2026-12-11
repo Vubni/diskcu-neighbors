@@ -1,4 +1,4 @@
-// Vector geometry traced from the floor plans of buildings A and B.
+// Vector geometry traced from the floor plans of buildings A, B and D.
 const buildingMap = (() => {
   const sections=['Левая часть','Центр','Правая часть'];
   const layouts={
@@ -95,6 +95,10 @@ const buildingMap = (() => {
   // Architectural strokes use the rectified photograph's coordinate system.
   const outlineA=[[6,6],[243,6],[243,184],[211,184],[211,256],[791,256],[791,184],[760,184],[760,7],[994,7],[994,494],[7,494]];
   function entryDirection(room) {
+    if(building==='D'){
+      const {entries,atlas}=planData();
+      return entries[floor][room.split('.')[0]]??(atlas[floor].rooms[room][0][1]<630?'bottom':'top');
+    }
     if(building==='B'){
       const block=Number(room.split('.')[0])%100;
       if(block===2)return 'left';
@@ -139,6 +143,7 @@ const buildingMap = (() => {
         windows.push(vertical?`M${cx} ${cy-7}v14`:`M${cx-7} ${cy}h14`);
       });
     
+      if(building==='D')continue;
       const face=vertical?(direction===1?block.X:block.x):(direction===1?block.Y:block.y);
       const [left,,cross,right]=planData().landmarks[floor].hall;
       const spine=vertical?(face<plan.w/2?left:right):cross;
@@ -259,6 +264,85 @@ const buildingMap = (() => {
       ].join(' ')
     }
   };
+  // The first-floor photo faces the other way. Align the long facade and both lift shafts.
+  const firstD={w:1300,h:830,outline:[
+    [20,452],[207,452],[207,410],[292,410],[292,454],[730,454],[730,438],[895,438],
+    [895,104],[1238,104],[1238,607],[1290,607],[1290,650],[1240,650],[1240,807],[20,807]
+  ],rooms:{
+    '101.a':rectangle(1145,109,1234,176), '101.b':rectangle(1145,222,1234,272),
+    '102':rectangle(899,273,985,347), '103':rectangle(899,355,985,442),
+    '104.a':rectangle(475,457,550,544), '104.b':rectangle(550,457,646,544),
+    '105.a':rectangle(294,457,396,544), '105.b':rectangle(396,457,475,544)
+  }};
+  const secondD={w:firstD.w,h:firstD.h,viewTop:430,outline:[
+    [20,449],[714,449],[714,508],[885,508],[885,480],[1240,480],
+    [1240,602],[1290,602],[1290,647],[1240,647],[1240,807],[20,807]
+  ],rooms:{
+    '206.b':rectangle(1148,495,1236,594),
+    '207.b':rectangle(1061,714,1140,804), '207.a':rectangle(1140,714,1236,804),
+    '208.b':rectangle(889,714,987,804), '208.a':rectangle(987,714,1061,804),
+    '209.b':rectangle(715,714,811,804), '209.a':rectangle(811,714,889,804),
+    '210.b':rectangle(542,714,619,804), '210.a':rectangle(619,714,715,804),
+    '211.a':rectangle(454,453,529,543), '211.b':rectangle(529,453,626,543),
+    '212.b':rectangle(371,714,464,804), '212.a':rectangle(464,714,542,804),
+    '213.a':rectangle(280,453,378,543), '213.b':rectangle(378,453,454,543),
+    '214.b':rectangle(198,714,274,804), '214.a':rectangle(274,714,371,804),
+    '215.b':rectangle(24,714,124,804), '215.a':rectangle(124,714,198,804),
+    '216':[[24,453],[117,453],[117,525],[112,525],[112,552],[24,552]]
+  }};
+  const buildingD={
+    atlas:{1:firstD,2:secondD},
+    entries:{1:{101:'left',102:'right',103:'right',104:'bottom',105:'bottom'},2:{}},
+    sectionBounds:{
+      1:[[0,476,405],[470,901,425],[875,1300,95]],
+      2:[[0,455,430],[365,892,430],[884,1300,466]]
+    },
+    layouts:{
+      1:[[['105.a','105.b']],[['104.a','104.b']],[['101.a','101.b','102','103']]],
+      2:[
+        [['216','213.a','213.b','215.b','215.a','214.b','214.a']],
+        [['211.a','211.b','212.b','212.a','210.b','210.a','209.b','209.a']],
+        [['206.b','208.b','208.a','207.b','207.a']]
+      ]
+    },
+    landmarks:{
+      1:{
+        stairs:[[212,455,77,140],[899,529,169,72],[899,109,55,66]],
+        lifts:[[151,453,50,73],[1243,611,43,35]],
+        kitchen:[[1148,704,83,91]], kitchenLocation:'В общей зоне у дальнего лифта',
+        corridorPath:'M411 626H754V473H1065V216H1133 M1065 473H1229 M1065 294H986 M1065 401H986 M1065 216H994V175 M411 626V546 M535 626V546 M754 473H875V550 M1081 570H1240 M1114 570V757H1148',
+        partitions:[
+          'M205 528V802 M290 594V648 M294 652H777V516H854V597H1085',
+          'M730 454V604 M777 516H844 M895 482V525H1117 M1150 525H1240',
+          'M814 603H1082 M980 604V665 M980 692V803 M902 659V803 M982 704H1072V650',
+          'M1145 605H1240 M1145 650H1240 M1145 650V695H1198',
+          'M895 445H1049 M1082 445H1148V401H1119 M1148 401V375H1102 M1145 272V350H1082',
+          'M895 353H1044 M988 346H1044V310 M894 261H1045 M895 207H993',
+          'M1145 222H1128V199H1105V158H1095V108 M1045 108V174 M954 138H973V175H990',
+          'M294 600H345V569H397 M411 612H469V577H515 M535 610H646V568H690'
+        ].join(' ')
+      },
+      2:{
+        stairs:[[207,477,65,123],[890,521,103,75]],
+        lifts:[[151,454,45,73],[1243,606,43,37]],
+        kitchen:[[630,456,80,105]], kitchenLocation:'Рядом с 211.b, со стороны основного коридора',
+        corridorPath:'M25 627H1122V710 M242 627V600 M661 627V564 M1057 627V489 M1057 557H982 M1122 627H1240',
+        partitions:[
+          'M24 611H113V567H56V552 M117 454V527H139 M139 451V525 M113 567V607H142',
+          'M196 527V609 M276 451V609H295V574H326V610H354 M354 610H394V573H366',
+          'M409 563V597H450 M454 543V570 M459 606H503V560 M536 558V601H566',
+          'M567 601H609V575H627V609H675V584 M631 562H674 M705 562H714',
+          'M718 509V597 M750 551H834 M750 551V560 M755 597H835V509 M845 517H889 M889 600H1037',
+          'M1037 483V522H1016V553 M1039 599H1080 M1080 524V602H1110 M1110 524V507H1148',
+          'M24 650H111V683H77V705H25 M147 650H247 M150 673H247 M198 678V715',
+          'M272 650H352V687H283 M372 650H415 M371 677V713 M458 650H505 M495 674H588 M542 678V715',
+          'M619 650H703 M661 674H713V714 M715 650H797 M759 680H810 M812 679V715',
+          'M887 649H961V681H894 M887 677V715 M987 679V715 M1007 649H1099 M1015 673H1092 M1061 677V715',
+          'M1140 650H1237 M1140 714V694H1184V680H1236'
+        ].join(' ')
+      }
+    }
+  };
   const buildings={
     A:{atlas,layouts,outline:outlineA,landmarks},
     B:{
@@ -267,15 +351,17 @@ const buildingMap = (() => {
         buildingB.layout.map(zone=>zone.map(side=>side.map(room=>level+room.slice(1))))])),
       outline:[[12,12],[380,12],[380,445],[552,445],[552,394],[1226,394],[1226,736],[12,736]],
       landmarks:{1:buildingB.firstPlaces,...Object.fromEntries(bLevels.map(level=>[level,buildingB.places]))}
-    }
+    },
+    D:buildingD
   };
   const planData=()=>buildings[building];
 
   function circulation(){
     const {hall,corridorPath}=planData().landmarks[floor];
-    const [l,t,b,r]=hall;
-    let path=corridorPath||`M${l} ${t}V${b}H${r}V${t}`;
+    let path=corridorPath;
     if(building==='A'){
+      const [l,t,b,r]=hall;
+      path=`M${l} ${t}V${b}H${r}V${t}`;
       for(const [outer,inner,partition,,top] of kitchenCorners){
         const end=(outer+partition)/2;
         const wcEntry=partition+9*Math.sign(inner-outer);
@@ -302,6 +388,7 @@ const buildingMap = (() => {
     return `<path d="${type.icon}" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`;
   }
   function placeLabel(kind,i) {
+    if(kind==='kitchen'&&planData().landmarks[floor].kitchenLocation)return 'Кухня (примерно)';
     if(kind==='kitchen'&&planData().landmarks[floor].kitchen.length===2)return i===0?'Левая кухня':'Правая кухня';
     if(kind==='wc'&&building==='B')return 'Туалет у кухни';
     if(kind==='wc')return i===0?'Туалет у левой кухни':'Туалет у правой кухни';
@@ -316,7 +403,8 @@ const buildingMap = (() => {
         }
         if(!visible(x+w/2,y+h/2))return '';
         const iconScale=kind==='wc'?0.77:1;
-        let area=`<rect width="${w}" height="${h}" rx="1" class="mapLandmarkArea" stroke-width="1.6"/>`;
+        const estimated=kind==='kitchen'&&planData().landmarks[floor].kitchenLocation;
+        let area=`<rect width="${w}" height="${h}" rx="1" class="mapLandmarkArea" stroke-width="1.6"${estimated?' stroke-dasharray="6 4"':''}/>`;
         if(building==='B' && (kind==='kitchen'||kind==='wc')){
           const walls=kind==='wc'?`M${w} ${h*.54}V${h}H0V0H${w}`:
             `M${w*.73} ${h}H${w}V0H0V${h}H${w*.48}`;
@@ -337,7 +425,7 @@ const buildingMap = (() => {
   }
   function legend() {
     return `<div class="mapKey">${Object.entries(placeTypes).filter(([kind])=>planData().landmarks[floor][kind]).map(([kind,type])=>
-      `<span><i class="${type.className}"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">${placeIcon(type)}</svg></i>${type.label}</span>`).join('')}</div>`;
+      `<span><i class="${type.className}"><svg width="12" height="12" viewBox="0 0 24 24" aria-hidden="true">${placeIcon(type)}</svg></i>${planData().landmarks[floor].kitchenLocation&&kind==='kitchen'?placeLabel(kind,0):type.label}</span>`).join('')}</div>`;
   }
   function floorDrawing(blocks) {
     const plan=planData().atlas[floor];
@@ -351,7 +439,8 @@ const buildingMap = (() => {
         <rect class="numberPlate" x="${x-23}" y="${y-13}" width="46" height="26" rx="6"/>
         <text x="${x}" y="${y+1}">${num}</text></g>`;
     }
-    return `<svg class="floorplan traced" viewBox="-4 -4 ${plan.w+8} ${plan.h+8}" aria-label="План помещений этажа">${circulation()}${tint}${architecture(plan)}${amenities()}${labels}</svg>`;
+    const top=plan.viewTop??0;
+    return `<svg class="floorplan traced" viewBox="-4 ${top-4} ${plan.w+8} ${plan.h-top+8}" aria-label="План помещений этажа">${circulation()}${tint}${architecture(plan)}${amenities()}${labels}</svg>`;
   }
   function blockDetail(rooms) {
     const plan=planData().atlas[floor], block=rooms[0].room.split('.')[0];
@@ -417,7 +506,7 @@ const buildingMap = (() => {
     }).join('');
     const streetLines='M1040 -30 950 408Q936 488 900 556L553 1253 508 1342M37 1251H1080';
     return `<div class="campusBoard">
-      <div class="campusHead"><strong>Территория Диска</strong><span>Открыть этажи можно в A и B</span></div>
+      <div class="campusHead"><strong>Территория Диска</strong><span>Планы корпусов A, B и D</span></div>
       <svg class="campusMap" viewBox="50 0 1010 1320" role="group" aria-label="Корпуса, парк и дорожки общежития">
         <defs><path id="campusDrives" d="${drives} ${ring}"/><path id="campusStreet" d="M653 1025 903 539Q929 482 949 393L1027 -28"/><clipPath id="campus-shop-clip"><rect width="32" height="32" rx="6"/></clipPath>${shopSymbols}</defs>
         <rect x="50" width="1010" height="1320" fill="var(--campus-ground)"/>
@@ -457,12 +546,13 @@ const buildingMap = (() => {
     return [(hits[0]+hits.at(-1))/2,y];
   }
   function corridor(){
-    const plan=planData().atlas[floor], isB=building==='B', central=!isB && zone===1;
+    const plan=planData().atlas[floor], isB=building==='B', isD=building==='D';
+    const central=building==='A' && zone===1;
     const right=zone===2;
-    const [start,end]=buildingB.sectionBounds[zone];
-    const x=isB?start:right?Math.round(plan.w*.748):0;
-    const w=isB?end-start:right?plan.w-x:Math.round(plan.w*.252);
-    const top=isB && zone!==0?380:0;
+    const [start,end,top=0]=isD?buildingD.sectionBounds[floor][zone]:
+      isB?[...buildingB.sectionBounds[zone],zone===0?0:380]:
+      right?[Math.round(plan.w*.748),plan.w]:[0,Math.round(plan.w*.252)];
+    const x=start,w=end-start;
     const vw=central?plan.h-Math.round(plan.h*.50):w, vh=central?plan.w:plan.h-top;
     const t=central?`translate(${plan.h} 0) rotate(90)`:`translate(${-x} 0)`;
     const zones=planData().layouts[floor][zone].flat();
@@ -477,7 +567,11 @@ const buildingMap = (() => {
           <g transform="translate(${cx} ${cy+0}) rotate(${central?-90:0})">${mapAvatars(residents,0,9,15)}</g></g>`;
       }
     }
-    const segments=isB?[
+    const segments=isD?[
+      {d:'M9 29H26',target:[0,14,26,22]},
+      {d:'M26 29H44',target:[26,14,18,22]},
+      {d:floor===1?'M44 29H61V5':'M44 29H61',target:[44,0,26,36]}
+    ]:isB?[
       {d:'M9 5V29H26',target:[0,0,26,36]},
       {d:'M26 29H44',target:[26,18,18,18]},
       {d:'M44 29H61',target:[44,18,26,18]}
@@ -528,7 +622,6 @@ const buildingMap = (() => {
   campusButton.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="m3 5 6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15"/></svg>Территория';
   const buildingTabs=$('map').querySelector('.mapBuildings');
   buildingTabs.setAttribute('aria-label','Территория и корпуса');
-  for(const tab of buildingTabs.querySelectorAll('button'))tab.textContent='Корпус '+tab.dataset.building;
   buildingTabs.prepend(campusButton);
   let focusedRoom=null, sheetOpen=false;
   let initialized=false, roomIndex=new Map(), requestVersion=0, residentVersion=0;
@@ -658,7 +751,7 @@ const buildingMap = (() => {
   }
   search.addEventListener('submit',event=>{
     event.preventDefault();
-    const match=query.value.trim().toLowerCase().match(/^([2-5][0-9]{2})(?:\s*[-.]?\s*([abаб]))?$/u);
+    const match=query.value.trim().toLowerCase().match(/^([1-5][0-9]{2})(?:\s*[-.]?\s*([abаб]))?$/u);
     const side=match?.[2]?.replace('а','a').replace('б','b');
     const room=match&&findRoom(match[1],side);
     if(!room){
@@ -722,13 +815,11 @@ const buildingMap = (() => {
   }
   async function openResidents(room,id) {
     const request=++residentVersion;
+    const [num,side='']=room.split('.');
     showDialog('Комната '+room,'Загрузка…');
     try{
-      const groups=await Promise.all(addressKeys(room).map(key=>api('residents',{
-        wing:building,num:Number(key.slice(0,-1)),side:key.slice(-1)
-      })));
+      const {people:residents}=await api('residents',{wing:building,num:Number(num),side});
       if(request!==residentVersion||!dialog.open)return;
-      const residents=groups.flatMap(group=>group.people);
       const resident=id===undefined?null:residents.find(p=>String(p.id)===id);
       showDialog(resident?.name||'Комната '+room,
         resident?'Корпус '+building+' · '+floor+' этаж · '+room:residents.length?'':'Здесь пока никто не зарегистрировался.');
@@ -800,6 +891,10 @@ const buildingMap = (() => {
       residentVersion++;
       const kind=data.place;
       const title=placeLabel(kind,Number(data.placeIndex));
+      const kitchenLocation=planData().landmarks[floor].kitchenLocation;
+      if(kind==='kitchen'&&kitchenLocation){
+        return showDialog(title,'Корпус '+building+' · '+floor+' этаж. '+kitchenLocation+'. Место определено по планировке и требует уточнения.');
+      }
       const location=kind==='kitchen'&&building==='B'?' · рядом с '+floor+'09.a':kind==='kitchen'?(Number(data.placeIndex)===0?' · рядом с '+(floor===2?'205.b':floor+'06.b'):' · рядом с '+(floor===2?'215.a':floor+'16.a')):
         kind==='coworking'&&building==='B'?' · напротив '+floor+'03.b':
         kind==='coworking'?' · рядом с блоком '+(floor===2?'208':floor+'09'):'';
@@ -866,6 +961,9 @@ const buildingMap = (() => {
     }
     return rooms;
   }
-  return {open,catalog};
+  function isSingleRoom(wing,num){
+    return Object.hasOwn(buildings[wing]?.atlas[Math.floor(Number(num)/100)]?.rooms??{},num);
+  }
+  return {open,catalog,isSingleRoom};
 
 })();
