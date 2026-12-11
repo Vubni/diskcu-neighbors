@@ -30,11 +30,17 @@ class AgreementsTest(unittest.TestCase):
                 self.call(uid,"join",**self.room)
             self.call(uid,"join",consent=server.POLICY_VERSION,**self.room)
         with self.db:
-            self.db.execute("UPDATE resident_privacy SET consent_version=NULL WHERE id=2")
-        self.assertIn("previousRoom",self.call(2,"state"))
-        self.assertEqual(self.call(1,"state")["neighbors"],[])
-        self.assertEqual(len(self.call(1,"residents",**self.room)["people"]),1)
-        self.call(2,"join",**self.room,consent=server.POLICY_VERSION)
+            self.db.execute("UPDATE resident_privacy SET consent_version=NULL,consent_at=NULL WHERE id=2")
+            self.db.execute("DROP VIEW directory_people")
+            self.db.execute("CREATE VIEW directory_people AS SELECT p.* FROM people p JOIN "
+                            "resident_privacy r USING(id) WHERE r.consent_version IS NOT NULL")
+        server.setup()
+        self.assertEqual(self.call(2,"state")["me"]["num"],305)
+        self.assertEqual(len(self.call(1,"state")["neighbors"]),1)
+        self.assertEqual(len(self.call(1,"residents",**self.room)["people"]),2)
+        self.call(2,"join",**self.room)
+        self.assertEqual(tuple(self.db.execute("SELECT consent_version,consent_at FROM resident_privacy "
+                                               "WHERE id=2").fetchone()),(None,None))
         query = dict(scope="room",address=["A",305,"a"])
         self.assertEqual(self.call(1,"state")["agreementCount"]["room"],0)
         row = self.call(1,"agreements",**query,action="propose",topic=3,choices=[3,0])["items"][3]
@@ -42,6 +48,9 @@ class AgreementsTest(unittest.TestCase):
         self.call(2,"agreements",**query,action="confirm",topic=3,revision=row["revision"])
         self.assertEqual(self.call(2,"state")["agreementPending"]["room"],0)
         self.call(2,"remove-profile")
+        self.assertIsNone(self.call(2,"state")["me"])
+        with self.assertRaises(server.Problem):
+            self.call(2,"join",**self.room)
         self.assertEqual(self.call(1,"agreements",**query)["items"][3]["count"],0)
         with self.db:
             self.db.execute("UPDATE resident_privacy SET last_open=10 WHERE id=1")
