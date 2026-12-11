@@ -1,11 +1,24 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#f7f6f4"><title>Соседи · Диск</title>
-<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/map.css"><script defer src="https://telegram.org/js/telegram-web-app.js"></script><script defer src="/app.js"></script><script defer src="/map.js"></script></head>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/map.css"><script defer src="/telegram-web-app.js"></script><script defer src="/app.js"></script><script defer src="/map.js"></script></head>
 <body><main><header><span class="logo" aria-hidden="true">⌂</span><strong>соседи<span>.</span></strong><small>Диск</small><div class="themeRail" role="group" aria-label="Тема оформления"><button type="button" data-mode="light" title="Светлая тема" aria-label="Светлая тема">☼</button><button type="button" data-mode="dark" title="Тёмная тема" aria-label="Тёмная тема">☾</button></div></header>
 
 <section class="hero"><div class="building" aria-hidden="true"><i></i><i></i><i></i></div><div class="heroText"><p id="kicker">Общежитие</p><h1 id="headline">Кто живёт<br>рядом?</h1></div></section>
 <p id="status" role="status">Загрузка…</p>
+<button id="retryStartup" class="link" type="button" hidden>Повторить</button>
+<script>
+  const startupTimeoutMs = 8000;
+  const retryStartup = document.getElementById('retryStartup');
+  function showStartupError(message) {
+    document.getElementById('status').textContent = message;
+    retryStartup.hidden = false;
+  }
+  retryStartup.onclick = () => location.reload();
+  const scriptLoadTimer = setTimeout(() => {
+    showStartupError('Долго загружается приложение. Проверь подключение или попробуй другую сеть.');
+  }, startupTimeoutMs);
+</script>
 <aside id="overfull" class="floorTotal overflowNotice" hidden><strong>В комнате больше жильцов, чем мест</strong>
 <p id="overflowCount"></p><button class="link" data-resize type="button">Изменить вместимость</button> <button class="link" id="move" type="button">Сменить свою комнату</button></aside>
 <form id="form" hidden><h2>Твоя комната</h2><fieldset><legend>Корпус</legend><div class="choices" id="wings"></div></fieldset>
@@ -40,10 +53,10 @@
 <p id="mapSearchError" role="status" hidden></p>
 <div class="mapControls">
   <div class="mapSegment mapFloors" role="group" aria-label="Этаж">
-    <button data-floor="2" aria-label="2 этаж">2</button><button data-floor="3" aria-label="3 этаж">3</button>
+    <button data-floor="1" aria-label="1 этаж" hidden>1</button><button data-floor="2" aria-label="2 этаж">2</button><button data-floor="3" aria-label="3 этаж">3</button>
     <button data-floor="4" aria-label="4 этаж">4</button><button data-floor="5" aria-label="5 этаж">5</button>
   </div>
-  <div class="mapSegment" role="group" aria-label="Вид карты"><button data-map-view="0">План</button><button data-map-view="1">Коридор</button></div>
+  <div class="mapSegment" id="mapViews" role="group" aria-label="Вид карты"><button data-map-view="0">План</button><button data-map-view="1">Коридор</button></div>
 </div>
 <button class="link mapOwnRoom" id="mapOwnRoom" type="button" hidden>◎ Моя комната</button>
 <p id="mapStatus" role="status"></p><button class="link" id="retryMap" hidden>Повторить загрузку</button>

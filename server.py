@@ -1,3 +1,4 @@
+import gzip
 import hashlib
 import json
 import os
@@ -30,6 +31,26 @@ def connect():
     return db
 
 
+SINGLE_ROOMS_A = {202,213,218,303,314,319,403,414,419,503,514,519}
+
+
+def is_single(wing, num):
+    return wing == "A" and num in SINGLE_ROOMS_A
+
+
+# Numbered blocks from the published floor plans. Other buildings still have partial coverage.
+def planned_addresses():
+    for wing, floor, first, last in [
+        ("A", 2, 1, 20), ("A", 3, 1, 21), ("A", 4, 1, 21),
+        ("A", 5, 1, 21), ("B", 2, 1, 14), ("B", 3, 1, 14),
+        ("B", 4, 1, 14), ("B", 5, 1, 14),
+    ]:
+        for block in range(first, last + 1):
+            num = floor * 100 + block
+            for side in (("",) if is_single(wing, num) else ("a", "b")):
+                yield wing, num, side
+
+
 def setup():
     with closing(connect()) as db, db:
         db.executescript("""
@@ -47,6 +68,11 @@ def setup():
         """)
         db.execute("UPDATE rooms SET capacity=2 WHERE capacity<2")
         db.execute("UPDATE rooms SET capacity=4 WHERE capacity>4")
+        # Capacity reports remain separate, so an unmapped capacity is genuinely unknown.
+        db.execute("""CREATE TABLE IF NOT EXISTS floor_plan_rooms (
+                      wing TEXT NOT NULL, num INTEGER NOT NULL, side TEXT NOT NULL,
+                      PRIMARY KEY (wing,num,side))""")
+        db.executemany("INSERT OR IGNORE INTO floor_plan_rooms VALUES (?,?,?)", planned_addresses())
         if DEMO:
             for uid, name, wing, num, side in [
                 (2,"Саша Миронова","A",302,"a"), (3,"Миша Ким","A",302,"b"),
@@ -140,8 +166,12 @@ def api(db, route, data, user):
         if not db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone():
             raise Problem(403,"Сначала укажи свою комнату.")
         if route == "residents":
-            rows = db.execute("""SELECT * FROM people
-                                 WHERE (wing,num,side)=(?,?,?) ORDER BY name,id""",address(data))
+            if data.get("side") == "" and data.get("wing") == "A" and type(data.get("num")) is int and data["num"] in SINGLE_ROOMS_A:
+                rows = db.execute("SELECT * FROM people WHERE wing='A' AND num=? ORDER BY name,id",
+                                  (data["num"],))
+            else:
+                rows = db.execute("SELECT * FROM people WHERE (wing,num,side)=(?,?,?) ORDER BY name,id",
+                                  address(data))
             return {"people":[dict(r) for r in rows]}
         wing = data.get("wing")
         if wing not in ("A","B","C","D","E"):
@@ -149,7 +179,7 @@ def api(db, route, data, user):
         rows = db.execute("""SELECT r.num,r.side,r.capacity,p.id,p.name,p.photo
                              FROM rooms r LEFT JOIN people p USING(wing,num,side)
                              WHERE r.wing=? AND (
-                                 r.num BETWEEN 201 AND 220 OR
+                                 r.num BETWEEN 201 AND 221 OR
                                  r.num BETWEEN 301 AND 321 OR
                                  r.num BETWEEN 401 AND 421 OR
                                  r.num BETWEEN 501 AND 521
@@ -175,11 +205,23 @@ def api(db, route, data, user):
                 capacity = next(iter(sizes))
                 for num in numbers:
                     rooms.setdefault((num,side),dict(num=num,side=side,capacity=capacity,occupied=0,preview=[]))
+        for num, side in db.execute("SELECT num,side FROM floor_plan_rooms WHERE wing=?", (wing,)):
+            if side == "":
+                aliases = [rooms.pop((num,s)) for s in ("a","b") if (num,s) in rooms]
+                capacities = {r["capacity"] for r in aliases}
+                rooms[num,side] = dict(num=num, side=side,
+                                       capacity=next(iter(capacities)) if len(capacities)==1 else None,
+                                       occupied=sum(r["occupied"] for r in aliases),
+                                       preview=[p for r in aliases for p in r["preview"]][:3])
+            else:
+                rooms.setdefault((num,side), dict(num=num, side=side, capacity=None, occupied=0, preview=[]))
         return {"rooms":[rooms[key] for key in sorted(rooms)]}
     if route in ("join","resize"):
         db.execute("BEGIN IMMEDIATE")
     if route in ("lookup","join"):
         key = address(data)
+        if not (2 <= key[1] // 100 <= 5 and 1 <= key[1] % 100 <= 21):
+            raise Problem(400, "Выбери этаж со 2 по 5 и блок с 01 по 21, например 305.")
         room = db.execute("SELECT capacity FROM rooms WHERE (wing,num,side)=(?,?,?)", key).fetchone()
         sizes = {r["capacity"] for r in room_reports(db, *key)}
         inherited = next(iter(sizes)) if len(sizes) == 1 else None
@@ -209,7 +251,14 @@ def api(db, route, data, user):
         db.execute("UPDATE people SET name=?,username=?,photo=? WHERE id=?", (*profile,uid))
     me = db.execute("SELECT * FROM people JOIN rooms USING (wing,num,side) WHERE id=?", (uid,)).fetchone()
     if not me:
-        return {"me":None,"neighbors":[]}
+        result = {"me":None,"neighbors":[]}
+        if route == "state" and db.execute("SELECT 1 FROM sqlite_master WHERE type='table' "
+                                           "AND name='room_removal_notices'").fetchone():
+            notice = db.execute("SELECT wing,num,side FROM room_removal_notices "
+                                "WHERE id=? AND status!='sent' ORDER BY rowid DESC LIMIT 1", (uid,)).fetchone()
+            if notice:
+                result["removedRoom"] = dict(notice)
+        return result
     rows = db.execute("SELECT * FROM people WHERE id!=? AND wing=? AND num/100=? ORDER BY name,id",
                       (uid, me["wing"], me["num"]//100))
     return {"me":dict(me), "neighbors":[dict(r) for r in rows]}
@@ -220,7 +269,7 @@ def load_assets():
     assets = {
         "/"+name: ((root/name).read_bytes(), mime)
         for names,mime in [
-            (("app.js","map.js"),"text/javascript"),
+            (("app.js","map.js","telegram-web-app.js"),"text/javascript"),
             (("style.css","map.css"),"text/css"),
         ]
         for name in names
@@ -236,16 +285,26 @@ def load_assets():
 
 
 ASSETS = load_assets()
+TELEGRAM_SDK = ASSETS["/telegram-web-app.js"][0]
+TELEGRAM_SDK_GZIP = gzip.compress(TELEGRAM_SDK, mtime=0)
 
 
 class Handler(BaseHTTPRequestHandler):
     def reply(self, status, body, mime="application/json", cache="no-store"):
+        is_sdk = body is TELEGRAM_SDK
+        use_gzip = is_sdk and "gzip" in self.headers.get("Accept-Encoding", "").lower().replace(" ", "").split(",")
+        if use_gzip:
+            body = TELEGRAM_SDK_GZIP
         if mime == "application/json":
             body = json.dumps(body,ensure_ascii=False).encode()
         self.send_response(status)
         self.send_header("Content-Type", mime+"; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control",cache)
+        if is_sdk:
+            self.send_header("Vary","Accept-Encoding")
+        if use_gzip:
+            self.send_header("Content-Encoding","gzip")
         self.send_header("Referrer-Policy","no-referrer")
         self.end_headers()
         self.wfile.write(body)

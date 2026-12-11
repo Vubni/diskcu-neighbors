@@ -79,7 +79,6 @@
 .mapBoardHead strong { color:var(--map-ink); font-size:13px }
 .zoom { border:1px solid var(--map-line); background:var(--map-paper); color:var(--map-ink) }
 .scroll { overflow:auto }
-.magnified { min-width:1000px }
 .floorplan { display:block; width:100%; padding:0 7px }
 .floorplan text,.focusPlan text,.aisle text { text-anchor:middle; dominant-baseline:central; pointer-events:none }
 .floorplan text { fill:var(--map-ink); font-size:22px; font-weight:700 }
@@ -87,6 +86,10 @@
 .traced [aria-pressed=true] .numberPlate { fill:var(--map-accent); stroke:var(--map-accent) }
 .traced [aria-pressed=true] text { fill:var(--map-on-accent) }
 .planTools i { width:9px; height:9px; border-radius:2px; display:inline-block; background:var(--map-accent) }
+.planTools .mapZoom { margin-left:auto }
+.mapFeedback { display:grid; justify-items:start; gap:8px; padding:12px 14px; border-top:1px solid var(--map-line); background:var(--map-paper) }
+.mapFeedback p { margin:0; color:var(--map-muted); font-size:13px }
+.mapFeedbackLink { display:inline-flex; align-items:center; min-height:44px; padding:0 12px; border-radius:10px; background:var(--map-accent); color:var(--map-on-accent); font-size:13px; font-weight:700; text-decoration:none }
 .mapKey { display:flex; align-items:center; gap:7px 13px; flex-wrap:wrap; font-size:11px; color:var(--map-muted); padding:9px 14px 0 }
 .mapKey span { display:inline-flex; align-items:center; gap:5px }
 .mapKey i { display:inline-grid; place-items:center; width:16px; height:16px; border-radius:4px; font:700 12px sans-serif }
@@ -161,35 +164,43 @@
 .mapFloors button { min-width:34px }
 .mapOwnRoom { margin:0 0 9px; min-height:30px }
 #mapBlockSheet {
-  position:fixed;
-  z-index:7;
-  left:50%;
-  bottom:calc(71px + max(env(safe-area-inset-bottom),var(--tg-safe-area-inset-bottom,0px)) + var(--tg-content-safe-area-inset-bottom,0px));
-  transform:translateX(-50%);
-  width:min(calc(100% - 24px),534px);
+  margin-top:10px;
   border:1px solid var(--line);
   border-radius:18px;
   background:var(--field);
-  box-shadow:0 6px 24px #17121760;
-  overflow:auto;
-  max-height:42dvh;
+  scroll-margin-block:58px 84px;
 }
 #mapBlockSheet .blockDetail { margin:0; border:0; padding:10px 12px }
 #mapBlockSheet .detailHeading { margin-bottom:6px }
 #mapBlockSheet .detailHeading h2 { font-size:20px }
 #mapBlockSheet .focusPlan { height:clamp(90px,22dvh,195px) }
-.hasMapSheet { padding-bottom:40dvh }
 .mapSheetClose {
-  min-width:34px;
-  min-height:34px;
+  display:inline-grid;
+  place-items:center;
+  box-sizing:border-box;
+  width:40px;
+  height:40px;
+  flex:none;
+  padding:0;
   border:0;
   border-radius:50%;
   background:var(--soft);
   color:var(--ink);
-  font-size:22px;
   line-height:1;
   cursor:pointer;
 }
+.mapSheetClose svg { display:block; width:18px; height:18px }
+#mapDialog {
+  inset:max(10dvh,var(--tg-content-safe-area-inset-top,0px)) 0 auto;
+  margin:0 auto;
+  overflow:hidden;
+}
+#mapDialog[open] { display:flex; flex-direction:column }
+.mapDialogHead { display:flex; align-items:center; justify-content:space-between; gap:10px }
+#mapDialog h2 { margin:0; overflow-wrap:anywhere; font-size:22px }
+#mapDialog form { margin:0; flex:none }
+#mapDialogBody { overflow:auto; overscroll-behavior:contain }
+#mapDialogBody:not(:empty) { margin-top:10px }
 .mapRoomLinks { display:flex; flex-wrap:wrap; gap:5px; margin-top:7px }
 .mapRoomLinks button {
   flex:1;
@@ -207,6 +218,8 @@
 @media (max-width:350px) {
   .mapFloors button { min-width:29px }
   .mapControls { flex-wrap:nowrap }
+  .mapBuildingB .mapControls { flex-wrap:wrap }
+  .mapBuildings button { font-size:12px }
 }
 .mapControls {
   position:sticky;
@@ -227,8 +240,65 @@
 [data-theme=dark] .cookSign { --landmark-area:#422f22; --landmark-line:#e1ad76 }
 [data-theme=dark] .wcSign { --landmark-area:#372f46; --landmark-line:#baa5de }
 [data-theme=dark] .workSign { --landmark-area:#293447; --landmark-line:#a4b9e3 }
+.mapBuildingB .cookSign { --landmark-area:#f8ddd8; --landmark-line:#a63c32; --landmark-icon:#a63c32 }
+.mapBuildingB .workSign { --landmark-area:#dbefe1; --landmark-line:#327048; --landmark-icon:#327048 }
+[data-theme=dark] .mapBuildingB .cookSign { --landmark-area:#452a2a; --landmark-line:#f0a198 }
+[data-theme=dark] .mapBuildingB .workSign { --landmark-area:#213b2d; --landmark-line:#a0d4ac }
 .mapKey i { background:var(--landmark-icon) }
 .mapLandmarkArea { fill:var(--landmark-area); stroke:var(--landmark-line) }
 .mapLandmarkTreads { stroke:var(--landmark-line); opacity:.64 }
 .mapLandmarkIcon { fill:var(--landmark-icon) }
 .mapBuildings button { min-width:35px; min-height:32px }
+
+.mapHeading { display:grid; gap:10px }
+.mapBuildings { display:grid; grid-template-columns:1.35fr 1fr 1fr; border:1px solid var(--line) }
+.mapBuildings button { min-height:42px; white-space:nowrap; padding-inline:5px }
+.mapBuildings .mapCampusBack { display:flex; align-items:center; justify-content:center; gap:6px; color:var(--map-accent) }
+.mapCampusBack svg { width:19px; height:19px; flex:none }
+.mapBuildings .on { background:var(--map-chip-selected); color:var(--map-on-chip) }
+.mapZoom { display:flex; gap:4px }
+.mapZoom button { width:42px; height:40px; font-size:21px; padding:0; display:grid; place-items:center }
+.mapZoom button:disabled { opacity:.4; cursor:default }
+.scroll { overscroll-behavior-x:contain }
+.campusView :is(.mapControls,#mapSearch,#mapOwnRoom) { display:none }
+.campusBoard {
+  --campus-ground:#f7f5ee; --campus-green:#dce7c9; --campus-tree:#cadbb6; --campus-path:#fcf9ed;
+  --campus-road:#f1eee5; --campus-curb:#c9c4b8; --campus-street:#d2cfca;
+  --campus-building:#e1dad0; --campus-outline:#b9aea0; --campus-active:#e9ba9d;
+  border:1px solid var(--map-line); border-radius:18px; overflow:hidden; background:var(--campus-ground);
+}
+[data-theme=dark] .campusBoard {
+  --campus-ground:#262628; --campus-green:#344637; --campus-tree:#405741; --campus-path:#65705b;
+  --campus-road:#454246; --campus-curb:#595456; --campus-street:#4b4c52;
+  --campus-building:#423c3c; --campus-outline:#766b67; --campus-active:#795145;
+}
+.campusHead { display:flex; align-items:baseline; gap:6px 12px; flex-wrap:wrap; justify-content:space-between; padding:13px 15px; border-bottom:1px solid var(--map-line); background:var(--map-paper); color:var(--map-ink) }
+.campusHead span { font-size:12px; color:var(--map-muted) }
+.campusMap { width:100%; max-height:72dvh; display:block; font-family:inherit }
+.campusLawn { fill:var(--campus-green) }
+.campusTrees { fill:var(--campus-tree) }
+.campusPaths,.campusRoads,.campusStreet { fill:none; stroke-linejoin:round; stroke-linecap:round }
+.campusPaths { stroke:var(--campus-path); stroke-width:7 }
+.campusRoads { stroke:var(--campus-road); stroke-width:9 }
+.campusRoadEdge { stroke:var(--campus-curb); stroke-width:13 }
+.campusStreet { stroke:var(--campus-street); stroke-width:44 }
+.campusStreetDash { stroke:var(--campus-ground); stroke-width:3; stroke-dasharray:13 14 }
+.campusOther,.campusBlock path { fill:var(--campus-building); stroke:var(--campus-outline); stroke-width:3; stroke-linejoin:round }
+.campusBlock.available path { fill:var(--campus-active); stroke:var(--map-accent); stroke-width:4 }
+.campusMap text { fill:var(--map-muted); pointer-events:none; text-anchor:middle; font-size:28px; font-weight:550 }
+.campusMap .campusLetter { font-size:47px; font-weight:750; fill:var(--map-ink) }
+.campusMap .campusAddress { font-size:26px; fill:var(--map-ink) }
+.campusMap .campusStreets text { text-anchor:start; paint-order:stroke; stroke:var(--campus-ground); stroke-width:7px; stroke-linejoin:round }
+.campusParking rect { fill:var(--map-paper); stroke:var(--campus-outline); stroke-width:3 }
+.campusMap .campusParking text { fill:var(--map-ink); font-weight:750 }
+
+.playSign { --landmark-area:#dcece8; --landmark-line:#356d69; --landmark-icon:#356d69 }
+[data-theme=dark] .playSign { --landmark-area:#273e3e; --landmark-line:#8dbeb9 }
+
+.campusMap .shopAddress { font-size:33px; font-weight:750; fill:var(--map-ink) }
+.campusMap .shopMarker { fill:#fff }
+.campusShops { padding:12px 15px; border-top:1px solid var(--map-line); background:var(--map-paper); color:var(--map-ink); font-size:14px }
+.campusShops ul { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; list-style:none; margin:9px 0 0; padding:0 }
+.campusShops li { display:flex; align-items:center; gap:6px; font-size:13px }
+.campusShops .shopLogo { display:block; width:28px; height:28px; flex:none; overflow:hidden; background:#fff; border-radius:6px }
+.campusShops small { color:var(--map-muted) }
