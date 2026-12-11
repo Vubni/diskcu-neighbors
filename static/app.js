@@ -95,11 +95,18 @@ function resetCheck() {
 function edit() {
   if(demo)return;
   showPage('form'); resetCheck(); form.hidden=false; $('directory').hidden=true; $('cancel').hidden=!state.me;
-  if(state.me){form.elements.wing.value=state.me.wing; form.elements.side.value=state.me.side; $('num').value=state.me.num;}
+  const room=state.me||state.previousRoom;
+  if(room){form.elements.wing.value=room.wing;form.elements.side.value=room.side;$('num').value=room.num;}
+  $('privacyConsent').required=!state.me;
+  $('privacyConsentRow').hidden=!!state.me;
+  $('privacyConsent').checked=false;
+  $('removeLegacy').hidden=!state.previousRoom;
+  if(state.previousRoom)$('status').textContent='Проверь свой адрес. Чтобы снова появиться в каталоге, подтверди согласие.';
 }
 form.oninput=e=>{if(e.target!==$('capacity')) resetCheck();};
 form.onsubmit=async e=>{
   e.preventDefault(); const current=version, data={wing:form.elements.wing.value,side:form.elements.side.value,num:$('num').value};
+  if($('privacyConsent').checked)data.consent='2026-12-11';
   $('submit').disabled=true;
   try {
     if(!checked){
@@ -110,6 +117,14 @@ form.onsubmit=async e=>{
     state=result; tab=0; selectedBlock=null; selectedSide=null; neighborScroll.length=0; dashboard(); showPage('profile');
   } catch(err){$('status').textContent=err.message;} finally{$('submit').disabled=false;}
 };
+function updateAgreementEntry(){
+  const entry=$('agreementEntry'), pending=state.agreementPending?.[tab===0?'room':'block']||0;
+  const empty=!state.agreementCount?.[tab===0?'room':'block'];
+  entry.classList.toggle('awaitingResponse',pending>0);
+  entry.classList.toggle('firstAgreement',empty);
+  entry.querySelector('small').textContent=pending?'Ждут твоего ответа · '+pending:
+    empty?'Выбери тему для первой договорённости':(tab===0?'Свет, гости и личные вещи':'Ванная, продукты и уборка');
+}
 function dashboard(){
   const m=state.me; form.hidden=true; $('pages').hidden=false; if(!activePage || activePage==='form') showPage('directory');
   updateOverflow();
@@ -118,7 +133,7 @@ function dashboard(){
   $('status').textContent=demo?'Режим просмотра · Жильцы вымышлены. Указать свою комнату можно в Telegram.':'';
   const floorPeople=state.neighbors.filter(p=>p.wing===m.wing && Math.floor(p.num/100)===Math.floor(m.num/100));
   const blockPeople=floorPeople.filter(p=>p.num===m.num);
-  const groups=[blockPeople.filter(p=>p.side===m.side),blockPeople,floorPeople];
+  const groups=[m.single?blockPeople:blockPeople.filter(p=>p.side===m.side),blockPeople,floorPeople];
   $('tabs').replaceChildren(); $('list').replaceChildren();
   ['Комната','Блок','Этаж'].forEach((label,i)=>{
     const btn=document.createElement('button');
@@ -129,6 +144,10 @@ function dashboard(){
     $('tabs').append(btn);
   });
   const people=groups[tab];
+  const entry=$('agreementEntry');
+  entry.hidden=demo || tab===2 || selectedSide!==null || !people.length;
+  updateAgreementEntry();
+  entry.onclick=()=>agreements.open(tab===0?'room':'block');
   if(tab===0 || !people.length){
     showNeighbors(people);
     return;
@@ -203,6 +222,15 @@ function person(p,target=$('list'),label=p.name){
   target.append(row);
 }
 $('edit').onclick=edit; $('cancel').onclick=()=>{resetCheck();dashboard();showPage('profile');};
+for(const id of ['removeProfile','removeLegacy'])$(id).onclick=()=>$('deletePrivacy').showModal();
+$('confirmRemoval').onclick=async()=>{
+  $('confirmRemoval').disabled=true;
+  try{
+    await api('remove-profile');
+    location.reload();
+  }catch(err){$('deleteError').textContent=err.message;}
+  finally{$('confirmRemoval').disabled=false;}
+};
 async function init(){
   retryStartup.hidden=true;
   $('status').textContent='Загрузка…';
@@ -210,6 +238,7 @@ async function init(){
   const timer=setTimeout(()=>controller.abort(),startupTimeoutMs);
   try{
     state=await api('state',{},controller.signal);
+    $('removeProfile').hidden=demo;
     $('edit').hidden=demo;
     if(state.me) dashboard();else edit();
   }catch(err){
@@ -252,13 +281,13 @@ let exploreScroll=0;
 function showPage(page){
   $('adminPanel').hidden=!state.admin || !['profile','form'].includes(page);
   const previous=activePage;activePage=page;
-  for(const id of ['form','directory','profile','explore','map','roomPage']) $(id).hidden=id!==page;
+  for(const id of ['form','directory','profile','explore','map','roomPage','agreements']) $(id).hidden=id!==page;
   $('pages').hidden=page==='form';
   document.body.classList.toggle('hasBottomNav',!$('pages').hidden);
   if(previous && page!==previous && (page==='map' || previous==='map'))window.scrollTo(0,0);
   document.querySelector('.hero').hidden=!['form','directory'].includes(page);
   for(const button of $('pages').children){
-    const current=button.dataset.page===(page==='roomPage'?'explore':page);
+    const current=button.dataset.page===(page==='roomPage'?'explore':page==='agreements'?'directory':page);
     if(current)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
   }
   if(previous && page!==previous)reveal($(page),previous==='roomPage'?-1:1);
