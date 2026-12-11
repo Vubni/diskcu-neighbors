@@ -42,7 +42,8 @@ def is_single(wing, num):
 def planned_addresses():
     for wing, floor, first, last in [
         ("A", 2, 1, 20), ("A", 3, 1, 21), ("A", 4, 1, 21),
-        ("A", 5, 1, 21), ("B", 2, 4, 14), ("B", 4, 4, 14),
+        ("A", 5, 1, 21), ("B", 2, 1, 14), ("B", 3, 1, 14),
+        ("B", 4, 1, 14), ("B", 5, 1, 14),
     ]:
         for block in range(first, last + 1):
             num = floor * 100 + block

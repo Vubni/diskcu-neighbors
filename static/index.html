@@ -53,10 +53,10 @@
 <p id="mapSearchError" role="status" hidden></p>
 <div class="mapControls">
   <div class="mapSegment mapFloors" role="group" aria-label="Этаж">
-    <button data-floor="2" aria-label="2 этаж">2</button><button data-floor="3" aria-label="3 этаж">3</button>
+    <button data-floor="1" aria-label="1 этаж" hidden>1</button><button data-floor="2" aria-label="2 этаж">2</button><button data-floor="3" aria-label="3 этаж">3</button>
     <button data-floor="4" aria-label="4 этаж">4</button><button data-floor="5" aria-label="5 этаж">5</button>
   </div>
-  <div class="mapSegment" role="group" aria-label="Вид карты"><button data-map-view="0">План</button><button data-map-view="1">Коридор</button></div>
+  <div class="mapSegment" id="mapViews" role="group" aria-label="Вид карты"><button data-map-view="0">План</button><button data-map-view="1">Коридор</button></div>
 </div>
 <button class="link mapOwnRoom" id="mapOwnRoom" type="button" hidden>◎ Моя комната</button>
 <p id="mapStatus" role="status"></p><button class="link" id="retryMap" hidden>Повторить загрузку</button>
