@@ -176,6 +176,21 @@ class ApiTest(unittest.TestCase):
         people = self.post("residents", ROOM)["people"]
         self.assertCountEqual([person["id"] for person in people], [1, 2, 3, 4, 5])
 
+    def test_building_a_first_floor_uses_the_room_numbers_on_the_plan(self):
+        address = {"wing": "A", "num": 101, "side": "b"}
+        state = self.join(1, address, capacity=3)
+        self.assertTrue(state["me"]["single"])
+        self.assertEqual(self.post("lookup", {**address, "side": "a"})["capacity"], 3)
+        self.post("lookup", {**address, "num": 110}, expected=400)
+        rooms = self.post("browse", {"wing": "A"})["rooms"]
+        first_floor = {(room["num"], room["side"]): room["occupied"]
+                        for room in rooms if room["num"] < 200 }
+        expected = {(num, ""): int(num == 101) for num in range(101, 108)}
+        expected.update({(num, side): 0 for num in (108, 109) for side in ("a", "b")})
+        self.assertEqual(first_floor, expected)
+        people = self.post("residents", {**address, "side": ""})["people"]
+        self.assertEqual([person["id"] for person in people], [1])
+
     def test_complete_building_d_floors_are_listed_with_single_rooms(self):
         self.join(1, capacity=3)
         rooms = self.post("browse", {"wing": "D"})["rooms"]

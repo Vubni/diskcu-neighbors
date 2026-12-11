@@ -33,9 +33,10 @@ def connect():
 
 
 SINGLE_ROOMS = {
-    "A": {202,213,218,303,314,319,403,414,419,503,514,519},
+    "A": {101,102,103,104,105,106,107,202,213,218,303,314,319,403,414,419,503,514,519},
     "D": {102,103,203,216,303,316,403,416},
 }
+FIRST_FLOOR_LAST_BLOCK = {"A": 109, "D": 105}
 
 
 def is_single(wing, num):
@@ -45,10 +46,11 @@ def is_single(wing, num):
 # Numbered blocks from the published floor plans. Other buildings still have partial coverage.
 def planned_addresses():
     for wing, floor, first, last in [
+        *((wing, 1, 1, last - 100) for wing, last in FIRST_FLOOR_LAST_BLOCK.items()),
         ("A", 2, 1, 20), ("A", 3, 1, 21), ("A", 4, 1, 21),
         ("A", 5, 1, 21), ("B", 2, 1, 14), ("B", 3, 1, 14),
         ("B", 4, 1, 14), ("B", 5, 1, 14),
-        ("D", 1, 1, 5), ("D", 2, 1, 16), ("D", 3, 1, 16), ("D", 4, 1, 16),
+        ("D", 2, 1, 16), ("D", 3, 1, 16), ("D", 4, 1, 16),
     ]:
         for block in range(first, last + 1):
             num = floor * 100 + block
@@ -387,7 +389,9 @@ def api(db, route, data, user):
         rows = db.execute("""SELECT r.num,r.side,r.capacity,p.id,p.name,p.photo
                              FROM rooms r LEFT JOIN directory_people p USING(wing,num,side)
                              WHERE r.wing=? AND (
-                                 (r.wing='D' AND r.num BETWEEN 101 AND 105) OR
+                                 (r.num BETWEEN 101 AND 199 AND EXISTS (
+                                     SELECT 1 FROM floor_plan_rooms f WHERE f.wing=r.wing AND f.num=r.num
+                                 )) OR
                                  r.num BETWEEN 201 AND 221 OR
                                  r.num BETWEEN 301 AND 321 OR
                                  r.num BETWEEN 401 AND 421 OR
@@ -437,12 +441,13 @@ def api(db, route, data, user):
             if not registered and data.get("consent") != POLICY_VERSION:
                 raise Problem(400,"Для регистрации подтверди согласие на обработку данных.")
         wing, num, side = key
-        if num // 100 == 1 and wing == "D":
-            if not 101 <= num <= 105:
-                raise Problem(400, "На первом этаже корпуса D есть блоки с 101 по 105.")
+        if num // 100 == 1 and wing in FIRST_FLOOR_LAST_BLOCK:
+            last = FIRST_FLOOR_LAST_BLOCK[wing]
+            if not 101 <= num <= last:
+                raise Problem(400, f"На первом этаже корпуса {wing} есть блоки с 101 по {last}.")
         elif not (2 <= num // 100 <= 5 and 1 <= num % 100 <= 21):
             raise Problem(400, "Выбери этаж со 2 по 5 и блок с 01 по 21, например 305.")
-        if wing == "D" and is_single(wing,num):
+        if is_single(wing,num) and (wing == "D" or (wing == "A" and num // 100 == 1)):
             # Keep the existing storage alias if this room already has registrations.
             existing = db.execute("SELECT side FROM rooms WHERE wing=? AND num=? "
                                   "ORDER BY side=? DESC, side LIMIT 1", (wing,num,side)).fetchone()
