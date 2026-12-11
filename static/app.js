@@ -1,7 +1,7 @@
 const $ = id => document.getElementById(id);
 const webApp = window.Telegram?.WebApp;
 const tg = webApp?.initData ? webApp : null;
-tg?.ready();
+webApp?.ready();
 tg?.expand();
 const demo = !tg;
 let state = {me:null,neighbors:[]}, checked = false, version = 0, tab = 0;
@@ -78,7 +78,9 @@ function preview(route,data){
 }
 async function api(route, data={}, signal) {
   if(demo)return preview(route,data);
-  const response = await fetch('/api/'+route,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'tma '+(tg?.initData||'')},body:JSON.stringify(data),signal});
+  const headers = {'Content-Type':'application/json','Authorization':'tma '+tg.initData};
+  if(route==='state' && signal)headers['X-Launch-Id']=launchId;
+  const response = await fetch('/api/'+route,{method:'POST',headers,body:JSON.stringify(data),signal});
   const result = await response.json();
   if (!response.ok) throw Error(result.error||'Не удалось загрузить данные.');
   return result;
@@ -234,14 +236,24 @@ async function init(){
   $('status').textContent='Загрузка…';
   const controller=new AbortController();
   const timer=setTimeout(()=>controller.abort(),startupTimeoutMs);
+  let rendering=false;
   try{
+    if(!demo)reportStartup('state_start');
     state=await api('state',{},controller.signal);
+    rendering=true;
     $('removeProfile').hidden=demo;
     $('edit').hidden=demo;
     if(state.me) dashboard();else edit();
+    reportStartup(demo ? 'preview_ready' : 'ui_ready');
   }catch(err){
-    const networkError=controller.signal.aborted || err instanceof TypeError;
-    showStartupError(networkError ? 'Не удалось загрузить данные. Проверь подключение или попробуй другую сеть.' : err.message);
+    if(rendering){
+      reportStartup('render_failed');
+      showStartupError('Данные загрузились, но не удалось показать экран.');
+    }else{
+      reportStartup(controller.signal.aborted ? 'state_timeout' : 'state_failed');
+      showStartupError(controller.signal.aborted || err instanceof TypeError
+        ? 'Не удалось получить данные. Попробуй ещё раз.' : err.message);
+    }
   }finally{
     clearTimeout(timer);
   }
@@ -625,9 +637,15 @@ $('adminPanel').ontoggle=()=>{
   if($('adminPanel').open)loadAdmin();
 };
 clearTimeout(scriptLoadTimer);
-if(webApp){
+const launchParams=window.Telegram?.WebView?.initParams;
+if(!webApp){
+  reportStartup('sdk_missing');
+  showStartupError('Не удалось загрузить скрипт Telegram. Попробуй открыть ещё раз.');
+}else if(!tg && (launchParams?.tgWebAppVersion || launchParams?.tgWebAppPlatform || window.TelegramWebviewProxy || window.external?.notify)){
+  reportStartup('init_data_missing');
+  showStartupError('Telegram не передал данные входа. Закрой приложение и открой его кнопкой в чате с ботом.');
+  retryStartup.hidden=true;
+}else{
   retryStartup.onclick=init;
   init();
-}else{
-  showStartupError('Не удалось загрузить скрипт Telegram. Проверь подключение или попробуй другую сеть.');
 }
