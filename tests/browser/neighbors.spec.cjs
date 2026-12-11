@@ -132,3 +132,28 @@ test("opens a public preview without resident API calls and remembers the chosen
   expect(requests).toEqual([]);
   expect(errors).toEqual([]);
 });
+
+test("shows all blocks on the complete building D plans and opens newly mapped rooms", async ({ page }) => {
+  const errors = await start(page);
+  await page.getByRole("button", { name: "Карта", exact: true }).click();
+  await page.getByRole("button", { name: "Корпус D", exact: true }).click();
+  const blocks = page.locator(".floorplan [data-block]");
+  await expect(page.getByRole("button", { name: "4 этаж" })).toHaveAttribute("aria-pressed", "true");
+  await expect(blocks).toHaveCount(16);
+  await page.getByRole("button", { name: "2 этаж" }).click();
+  await expect(blocks).toHaveCount(16);
+
+  const search = page.getByRole("searchbox", { name: "Номер комнаты или блока" });
+  const sheet = page.getByRole("region", { name: "Выбранный блок" });
+  await search.fill("206а");
+  await page.getByRole("button", { name: "Найти", exact: true }).click();
+  await expect(sheet.locator(".mapRoomLinks button[data-room='206.a']")).toBeVisible();
+  await sheet.getByRole("button", { name: "Закрыть карточку блока" }).click();
+
+  await page.getByRole("button", { name: "Коридор", exact: true }).click();
+  await search.fill("203");
+  await page.getByRole("button", { name: "Найти", exact: true }).click();
+  await expect(page.locator(".aisle [data-room='203']")).toBeVisible();
+  await expect(sheet.locator(".mapRoomLinks button")).toHaveText(["Комната 203"]);
+  expect(errors).toEqual([]);
+});
