@@ -251,8 +251,12 @@
 .mapBuildings button { min-width:35px; min-height:32px }
 
 .mapHeading { display:grid; gap:10px }
-.mapBuildings { display:grid; grid-template-columns:1.35fr 1fr 1fr; border:1px solid var(--line) }
+.mapBuildings { display:grid; grid-template-columns:1.35fr repeat(3,minmax(0,1fr)); border:1px solid var(--line) }
 .mapBuildings button { min-height:42px; white-space:nowrap; padding-inline:5px }
+@media (max-width:400px) {
+  .mapBuildings { grid-template-columns:1.8fr repeat(3,minmax(0,1fr)) }
+  .mapBuildingPrefix { display:none }
+}
 .mapBuildings .mapCampusBack { display:flex; align-items:center; justify-content:center; gap:6px; color:var(--map-accent) }
 .mapCampusBack svg { width:19px; height:19px; flex:none }
 .mapBuildings .on { background:var(--map-chip-selected); color:var(--map-on-chip) }

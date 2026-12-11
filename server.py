@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import sqlite3
 import time
 from contextlib import closing
@@ -31,11 +32,14 @@ def connect():
     return db
 
 
-SINGLE_ROOMS_A = {202,213,218,303,314,319,403,414,419,503,514,519}
+SINGLE_ROOMS = {
+    "A": {202,213,218,303,314,319,403,414,419,503,514,519},
+    "D": {102,103,216},
+}
 
 
 def is_single(wing, num):
-    return wing == "A" and num in SINGLE_ROOMS_A
+    return num in SINGLE_ROOMS.get(wing, ())
 
 
 # Numbered blocks from the published floor plans. Other buildings still have partial coverage.
@@ -44,10 +48,12 @@ def planned_addresses():
         ("A", 2, 1, 20), ("A", 3, 1, 21), ("A", 4, 1, 21),
         ("A", 5, 1, 21), ("B", 2, 1, 14), ("B", 3, 1, 14),
         ("B", 4, 1, 14), ("B", 5, 1, 14),
+        ("D", 1, 1, 5), ("D", 2, 6, 16),
     ]:
         for block in range(first, last + 1):
             num = floor * 100 + block
-            for side in (("",) if is_single(wing, num) else ("a", "b")):
+            lettered = ("b",) if (wing, num) == ("D", 206) else ("a", "b")
+            for side in (("",) if is_single(wing, num) else lettered):
                 yield wing, num, side
 
 
@@ -199,15 +205,15 @@ def setup_agreements(db):
         PRIMARY KEY (wing,num,area,topic))""")
     # Keep membership changes atomic, including removals by maintenance tools.
     def affected(alias):
-        singles = ",".join(map(str, sorted(SINGLE_ROOMS_A)))
         return (f"wing={alias}.wing AND num={alias}.num AND (area='block' OR "
-                f"area={alias}.side OR ({alias}.wing='A' AND {alias}.num IN ({singles})))")
+                f"area={alias}.side OR area='single')")
     for event, condition, changed in [
         ("insert", "", affected("NEW")), ("delete", "", affected("OLD")),
         ("update", "WHEN (OLD.wing,OLD.num,OLD.side)!=(NEW.wing,NEW.num,NEW.side)",
          f"(({affected('OLD')}) != ({affected('NEW')}))"),
     ]:
-        db.execute(f"""CREATE TRIGGER IF NOT EXISTS agreement_members_{event}
+        db.execute(f"DROP TRIGGER IF EXISTS agreement_members_{event}")
+        db.execute(f"""CREATE TRIGGER agreement_members_{event}
             AFTER {event} ON people {condition} BEGIN
             UPDATE agreements SET votes='[]', prior=NULL, revision=hex(randomblob(16))
               WHERE {changed};
@@ -368,9 +374,10 @@ def api(db, route, data, user):
         if tester is None and not db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone():
             raise Problem(403,"Сначала укажи свою комнату.")
         if route == "residents":
-            if data.get("side") == "" and data.get("wing") == "A" and type(data.get("num")) is int and data["num"] in SINGLE_ROOMS_A:
-                rows = db.execute("SELECT * FROM directory_people WHERE wing='A' AND num=? ORDER BY name,id",
-                                  (data["num"],))
+            wing, num = data.get("wing"), data.get("num")
+            if data.get("side") == "" and isinstance(wing,str) and type(num) is int and is_single(wing,num):
+                rows = db.execute("SELECT * FROM directory_people WHERE wing=? AND num=? ORDER BY name,id",
+                                  (wing,num))
             else:
                 rows = db.execute("SELECT * FROM directory_people WHERE (wing,num,side)=(?,?,?) ORDER BY name,id",
                                   address(data))
@@ -381,6 +388,7 @@ def api(db, route, data, user):
         rows = db.execute("""SELECT r.num,r.side,r.capacity,p.id,p.name,p.photo
                              FROM rooms r LEFT JOIN directory_people p USING(wing,num,side)
                              WHERE r.wing=? AND (
+                                 (r.wing='D' AND r.num BETWEEN 101 AND 105) OR
                                  r.num BETWEEN 201 AND 221 OR
                                  r.num BETWEEN 301 AND 321 OR
                                  r.num BETWEEN 401 AND 421 OR
@@ -429,8 +437,17 @@ def api(db, route, data, user):
             registered = db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone()
             if not registered and data.get("consent") != POLICY_VERSION:
                 raise Problem(400,"Для регистрации подтверди согласие на обработку данных.")
-        if not (2 <= key[1] // 100 <= 5 and 1 <= key[1] % 100 <= 21):
+        wing, num, side = key
+        if num // 100 == 1 and wing == "D":
+            if not 101 <= num <= 105:
+                raise Problem(400, "На первом этаже корпуса D есть блоки с 101 по 105.")
+        elif not (2 <= num // 100 <= 5 and 1 <= num % 100 <= 21):
             raise Problem(400, "Выбери этаж со 2 по 5 и блок с 01 по 21, например 305.")
+        if wing == "D" and is_single(wing,num):
+            # Keep the existing storage alias if this room already has registrations.
+            existing = db.execute("SELECT side FROM rooms WHERE wing=? AND num=? "
+                                  "ORDER BY side=? DESC, side LIMIT 1", (wing,num,side)).fetchone()
+            key = (wing,num,existing["side"] if existing else "a")
         room = db.execute("SELECT capacity FROM rooms WHERE (wing,num,side)=(?,?,?)", key).fetchone()
         sizes = {r["capacity"] for r in room_reports(db, *key)}
         inherited = next(iter(sizes)) if len(sizes) == 1 else None
@@ -527,8 +544,23 @@ TELEGRAM_SDK = ASSETS["/telegram-web-app.js"][0]
 TELEGRAM_SDK_GZIP = gzip.compress(TELEGRAM_SDK, mtime=0)
 
 
+STARTUP_EVENTS = {
+    "page_js", "scripts_timeout", "sdk_missing", "init_data_missing", "state_start",
+    "state_timeout", "state_failed", "render_failed", "preview_ready", "ui_ready",
+}
+STARTUP_ID = re.compile(r"[0-9a-f]{12}")
+
+
+def log_startup(launch, event):
+    print(f"miniapp_startup launch={launch} event={event}", flush=True)
+
+
 class Handler(BaseHTTPRequestHandler):
     def reply(self, status, body, mime="application/json", cache="no-store"):
+        if self.path == "/api/state":
+            launch = self.headers.get("X-Launch-Id", "")
+            if STARTUP_ID.fullmatch(launch):
+                log_startup(launch, f"state_http_{status}")
         is_sdk = body is TELEGRAM_SDK
         use_gzip = is_sdk and "gzip" in self.headers.get("Accept-Encoding", "").lower().replace(" ", "").split(",")
         if use_gzip:
@@ -554,6 +586,10 @@ class Handler(BaseHTTPRequestHandler):
         if path not in ASSETS:
             return self.reply(404,{})
         body,mime = ASSETS[path]
+        if path == "/":
+            launch = secrets.token_hex(6)
+            log_startup(launch, "page_requested")
+            return self.reply(200, body.replace(b"__LAUNCH_ID__", launch.encode()), mime)
         cache = "public, max-age=31536000, immutable" if path.count(".")==2 else "no-cache"
         self.reply(200,body,mime,cache)
 
@@ -567,6 +603,13 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(self.rfile.read(size))
             if not isinstance(data,dict):
                 raise Problem(400,"Некорректный запрос.")
+            if self.path == "/startup-event":
+                launch, event = data.get("launch"), data.get("event")
+                if not (isinstance(launch, str) and STARTUP_ID.fullmatch(launch)
+                        and isinstance(event, str) and event in STARTUP_EVENTS):
+                    raise Problem(400, "Некорректное событие.")
+                log_startup(launch, event)
+                return self.reply(200, {})
             raw = self.headers.get("Authorization","")
             auth = validate_init_data(raw[4:],TOKEN) if raw.startswith("tma ") else None
             if auth and int(auth["auth_date"]) <= time.time()+30 and isinstance(auth.get("user"),dict) and type(auth["user"].get("id")) is int and auth["user"].get("first_name"):
