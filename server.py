@@ -62,9 +62,9 @@ def setup_privacy(db):
     # Old registrations get a full semester to return. Never infer consent from migration.
     db.execute("""INSERT OR IGNORE INTO resident_privacy(id,last_open)
                   SELECT id,? FROM people""", (int(time.time()),))
-    db.execute("""CREATE VIEW IF NOT EXISTS directory_people AS
-                  SELECT p.* FROM people p JOIN resident_privacy r USING(id)
-                  WHERE r.consent_version='2026-12-11'""")
+    # Directory membership follows registration. Consent receipts describe explicit actions only.
+    db.execute("DROP VIEW IF EXISTS directory_people")
+    db.execute("CREATE VIEW directory_people AS SELECT * FROM people")
     if notices_exist(db):
         columns = {r["name"] for r in db.execute("PRAGMA table_info(room_removal_notices)")}
         if "created_at" not in columns:
@@ -268,15 +268,9 @@ def api(db, route, data, user):
         if notices_exist(db):
             db.execute("DELETE FROM room_removal_notices WHERE id=?",(uid,))
         return {"me":None,"neighbors":[]}
-    consent = db.execute("SELECT consent_version FROM resident_privacy WHERE id=?",(uid,)).fetchone()
-    accepted = bool(consent and consent[0]==POLICY_VERSION)
-    if route == "join" and not accepted and data.get("consent") != POLICY_VERSION:
-        raise Problem(400,"Для регистрации подтверди согласие на обработку данных.")
-    if not accepted and route not in ("join","lookup","state"):
+    registered = db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone()
+    if not registered and route not in ("join","lookup","state"):
         raise Problem(403,"Сначала заверши регистрацию.")
-    if route == "state" and consent and not accepted:
-        old_room = db.execute("SELECT wing,num,side FROM people WHERE id=?",(uid,)).fetchone()
-        return {"me":None,"neighbors":[],"previousRoom":dict(old_room)}
     if route == "agreements":
         return agreement_api(db, data, uid)
     if route in ("admin-list", "evict", "resolve-capacity"):
@@ -365,6 +359,11 @@ def api(db, route, data, user):
         db.execute("BEGIN IMMEDIATE")
     if route in ("lookup","join"):
         key = address(data)
+        if route == "join":
+            # Recheck under the write lock so a concurrent deletion cannot recreate a profile.
+            registered = db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone()
+            if not registered and data.get("consent") != POLICY_VERSION:
+                raise Problem(400,"Для регистрации подтверди согласие на обработку данных.")
         if not (2 <= key[1] // 100 <= 5 and 1 <= key[1] % 100 <= 21):
             raise Problem(400, "Выбери этаж со 2 по 5 и блок с 01 по 21, например 305.")
         room = db.execute("SELECT capacity FROM rooms WHERE (wing,num,side)=(?,?,?)", key).fetchone()
@@ -377,12 +376,10 @@ def api(db, route, data, user):
             db.execute("INSERT INTO rooms VALUES (?,?,?,?)", (*key,capacity))
         db.execute("""INSERT INTO people VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
                     wing=excluded.wing,num=excluded.num,side=excluded.side""", (uid,*profile,*key))
-        db.execute("""INSERT INTO resident_privacy(id,last_open,consent_version,consent_at) VALUES (?,?,?,?)
-                      ON CONFLICT(id) DO UPDATE SET last_open=excluded.last_open,
-                      consent_version=excluded.consent_version,
-                      consent_at=CASE WHEN resident_privacy.consent_version IS excluded.consent_version
-                      THEN resident_privacy.consent_at ELSE excluded.consent_at END""",
-                   (uid,int(time.time()),POLICY_VERSION,int(time.time())))
+        if not registered:
+            now = int(time.time())
+            db.execute("INSERT INTO resident_privacy(id,last_open,consent_version,consent_at) VALUES (?,?,?,?)",
+                       (uid,now,POLICY_VERSION,now))
     elif route == "resize":
         key = address(data)
         resident = db.execute("SELECT 1 FROM people WHERE id=? AND (wing,num,side)=(?,?,?)", (uid,*key)).fetchone()
@@ -397,7 +394,7 @@ def api(db, route, data, user):
 
     elif route != "state":
         raise Problem(404,"Страница не найдена.")
-    if accepted and route=="state":
+    if registered and route in ("state","join"):
         db.execute("UPDATE resident_privacy SET last_open=? WHERE id=?",(int(time.time()),uid))
     old = db.execute("SELECT name,username,photo FROM people WHERE id=?", (uid,)).fetchone()
     if old and tuple(old) != profile:

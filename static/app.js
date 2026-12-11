@@ -95,13 +95,11 @@ function resetCheck() {
 function edit() {
   if(demo)return;
   showPage('form'); resetCheck(); form.hidden=false; $('directory').hidden=true; $('cancel').hidden=!state.me;
-  const room=state.me||state.previousRoom;
+  const room=state.me;
   if(room){form.elements.wing.value=room.wing;form.elements.side.value=room.side;$('num').value=room.num;}
   $('privacyConsent').required=!state.me;
   $('privacyConsentRow').hidden=!!state.me;
   $('privacyConsent').checked=false;
-  $('removeLegacy').hidden=!state.previousRoom;
-  if(state.previousRoom)$('status').textContent='Проверь свой адрес. Чтобы снова появиться в каталоге, подтверди согласие.';
 }
 form.oninput=e=>{if(e.target!==$('capacity')) resetCheck();};
 form.onsubmit=async e=>{
@@ -222,7 +220,7 @@ function person(p,target=$('list'),label=p.name){
   target.append(row);
 }
 $('edit').onclick=edit; $('cancel').onclick=()=>{resetCheck();dashboard();showPage('profile');};
-for(const id of ['removeProfile','removeLegacy'])$(id).onclick=()=>$('deletePrivacy').showModal();
+$('removeProfile').onclick=()=>$('deletePrivacy').showModal();
 $('confirmRemoval').onclick=async()=>{
   $('confirmRemoval').disabled=true;
   try{
