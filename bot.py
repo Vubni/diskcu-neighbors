@@ -21,24 +21,12 @@ def call(method, **params):
         return json.load(response)["result"]
 
 
-GROUP = "ЦУ в Диске"
-
-
-def bind_group(msg):
-    chat = msg["chat"]
-    if (chat["type"] not in ("group","supergroup") or chat.get("title") != GROUP
-            or not server.ADMIN_TELEGRAM_ID or msg.get("from",{}).get("id") != server.ADMIN_TELEGRAM_ID):
-        return
-    with closing(server.connect()) as db, db:
-        db.execute("INSERT OR IGNORE INTO birthday_group VALUES(1,?)",(chat["id"],))
-        if db.execute("SELECT chat_id FROM birthday_group").fetchone()[0] != chat["id"]:
-            return
-    call("sendMessage",chat_id=chat["id"],text="🎂 Поздравления подключены! Укажи день рождения в разделе «Мой профиль» в Соседях.")
+# Флудилка is the renamed General topic. Only this verified forum is allowed.
+FLOOD_CHAT_ID = int(os.getenv("BIRTHDAY_FLOOD_CHAT_ID") or 0)
 
 
 def congratulate(db, now):
-    group = db.execute("SELECT chat_id FROM birthday_group").fetchone()
-    if not group:
+    if FLOOD_CHAT_ID >= 0:
         return
     today = now.strftime("%d.%m")
     extra = "29.02" if today == "28.02" and not calendar.isleap(now.year) else today
@@ -47,8 +35,10 @@ def congratulate(db, now):
                      (today,extra,now.year)).fetchone()
     if not due:
         return
-    chat_id = group[0]
-    if call("getChat",chat_id=chat_id).get("title") != GROUP:
+    chat_id = FLOOD_CHAT_ID
+    chat = call("getChat",chat_id=chat_id)
+    if (chat.get("id") != chat_id or chat.get("type") != "supergroup"
+            or not chat.get("is_forum")):
         return
     with db:
         claimed = db.execute("""UPDATE birthdays SET sent_year=? WHERE id=? AND sent_year IS NOT ?
@@ -56,6 +46,7 @@ def congratulate(db, now):
         if not claimed.rowcount:
             return
     try:
+        # General must be addressed without message_thread_id. Never retry in another topic.
         call("sendMessage",chat_id=chat_id,
              text=f"🎂 {due['name']}, с днём рождения! 🥳\nПусть в Диске всегда будет с кем посмеяться, а за дверью ждут хорошие соседи и классные приключения!",
              link_preview_options={"is_disabled":True})
@@ -80,8 +71,6 @@ def run():
             for update in call("getUpdates",offset=offset,timeout=25,allowed_updates=["message"]):
                 msg = update.get("message",{})
                 command = (msg.get("text","").split() or [""])[0].split("@")[0]
-                if command == "/bind_birthdays":
-                    bind_group(msg)
                 if msg.get("chat",{}).get("type") == "private" and command in ("/start","/birthday"):
                     try:
                         call("sendMessage",chat_id=msg["chat"]["id"],

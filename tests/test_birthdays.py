@@ -46,12 +46,9 @@ class BirthdayTest(unittest.TestCase):
         self.assertIsNone(self.db.execute("SELECT * FROM birthdays").fetchone())
 
     @patch.object(bot,"call")
+    @patch.object(bot,"FLOOD_CHAT_ID",-123)
     def test_delivery(self,telegram):
-        chat = dict(id=-123,type="supergroup",title=bot.GROUP)
-        bot.bind_group({"chat":chat,"from":{"id":2}})
-        telegram.assert_not_called()
-        bot.bind_group({"chat":chat,"from":{"id":10}})
-        telegram.reset_mock()
+        chat = dict(id=-123,type="supergroup",is_forum=True)
         telegram.return_value=chat
         self.api(1,"birthday",birthday="29.02")
         for dt in (datetime(2027,2,27,23,59),datetime(2028,2,28,11)):
@@ -63,7 +60,23 @@ class BirthdayTest(unittest.TestCase):
         sent=[c for c in telegram.call_args_list if c.args[0]=="sendMessage"]
         self.assertEqual(len(sent),2)
         self.assertEqual(sent[0].kwargs["chat_id"],-123)
+        self.assertTrue(all("message_thread_id" not in c.kwargs for c in sent))
         self.assertIn("Егор",sent[0].kwargs["text"])
+
+
+    @patch.object(bot,"call")
+    def test_only_configured_forum(self,telegram):
+        self.api(1,"birthday",birthday="12.12")
+        now=datetime(2026,12,12)
+        with patch.object(bot,"FLOOD_CHAT_ID",0):
+            bot.congratulate(self.db,now)
+            telegram.assert_not_called()
+        with patch.object(bot,"FLOOD_CHAT_ID",-123):
+            for chat in [dict(id=-123,type="supergroup",is_forum=False),
+                         dict(id=-124,type="supergroup",is_forum=True)]:
+                telegram.return_value=chat
+                bot.congratulate(self.db,now)
+        self.assertEqual([c.args[0] for c in telegram.call_args_list],["getChat","getChat"])
 
 
 if __name__ == "__main__":
