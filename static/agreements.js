@@ -62,7 +62,7 @@ let scope, address, model, topic, draft, view, request=0;
 const icon=id=>'<span class="agIcon" style="--wash:'+themes[id][4]+';--tone:'+themes[id][3]+'">'+svg(themes[id][1])+'</span>';
 const sentence=(id,choices)=>themes[id][6](choices);
 const label=()=>state.me.wing+' · '+state.me.num+(scope==='room'&&!state.me.single?state.me.side:'');
-const done=row=>model.total>=2 && row.count===model.total;
+const done=row=>row.test || (model.total>=2 && row.count===model.total);
 const action=(text,name,main=false)=>'<button class="'+(main?'agPrimary':'agSecondary')+'" data-action="'+name+'">'+text+'</button>';
 function topicRow(id){
   const row=model.items[id];
@@ -80,7 +80,7 @@ function overview(){
   let html='<div class="agHero"><small>'+ (scope==='room'?'Комната ':'Блок ')+label()+'</small><h2>Наши договорённости</h2><p>Выберите, как вам удобно жить вместе.</p></div>';
   for(const [title,group] of [
     ['Обсуждаем',ids.filter(i=>model.items[i]&&!done(model.items[i]))],
-    ['Договорились',ids.filter(i=>model.items[i]&&done(model.items[i]))],
+    [state.tester?'Готовые пункты':'Договорились',ids.filter(i=>model.items[i]&&done(model.items[i]))],
     ['Что обсудим?',ids.filter(i=>!model.items[i])]]){
     if(group.length)html+='<h3 class="agGroup">'+title+'</h3>'+group.map(topicRow).join('');
   }
@@ -93,15 +93,16 @@ function item(){
     html+=t[5].map((q,j)=>'<fieldset '+(j>0 && hiddenDetail(topic,draft[0])?'hidden':'')+'><legend>'+q[0]+'</legend>'+q.slice(1).map((text,k)=>
       '<button class="agOption" data-q="'+j+'" data-k="'+k+'" aria-pressed="'+(draft[j]===k)+'">'+text+'</button>').join('')+'</fieldset>').join('');
     html+='<div class="agQuote"><small>Так будет записано</small><p data-preview>'+esc(sentence(topic,draft))+'</p></div>';
-    html+=action(row?'Предложить изменения':'Предложить соседям','save',true);
+    html+=action(state.tester?'Сохранить для теста':row?'Предложить изменения':'Предложить соседям','save',true);
   }else{
-    html+='<div class="agQuote"><small>'+(done(row)?'✓ Договорились':row.prior?'Предложена правка':'Обсуждаем')+'</small><p>'+esc(sentence(topic,row.a))+'</p></div>';
+    html+='<div class="agQuote"><small>'+(row.test?'✓ Сохранено для теста':done(row)?'✓ Договорились':row.prior?'Предложена правка':'Обсуждаем')+'</small><p>'+esc(sentence(topic,row.a))+'</p></div>';
     if(row.prior)html+='<div class="agPrior"><small>Пока действует</small><p>'+esc(sentence(topic,row.prior))+'</p></div>';
-    html+='<div class="agProgress"><i style="width:'+100*row.count/model.total+'%"></i></div><small>Подходит '+row.count+' из '+model.total+'</small>';
+    if(!row.test)html+='<div class="agProgress"><i style="width:'+100*row.count/model.total+'%"></i></div><small>Подходит '+row.count+' из '+model.total+'</small>';
     if(!done(row))html+=row.mine?'<p class="agHint">Твой ответ учтён. Ждём остальных соседей.</p>':action('Мне подходит','confirm',true);
     html+=action('Предложить другой вариант','edit');
   }
-  return html+'<p class="agHint">Видно зарегистрированным жильцам '+(scope==='room'?'комнаты':'блока')+' '+label()+'. '+
+  return html+'<p class="agHint">'+(state.tester?'Твои тестовые изменения видны только тебе. ':
+    'Видно зарегистрированным жильцам '+(scope==='room'?'комнаты':'блока')+' '+label()+'. ')+
     '<a class="link" href="/privacy" target="_blank" rel="noopener">О данных и подтверждениях</a></p>';
 }
 function render(){
