@@ -383,13 +383,14 @@ async function loadWing(value){
   }catch(e){if(version===browseVersion)$('browseNote').textContent=e.message;}
 }
 const residentForms=new Intl.PluralRules('ru');
-function occupancyRatio(occupied,capacity){
-  return occupied+'/'+(capacity??'?');
+const minimumRoomCapacity=2;
+function occupancyRatio(occupied,capacity,estimated=capacity==null){
+  return occupied+'/'+(capacity??minimumRoomCapacity)+(estimated?'+':'');
 }
 function totalOccupancy(items){
   const occupied=items.reduce((sum,room)=>sum+room.occupied,0);
-  const capacity=items.reduce((sum,room)=>sum+room.capacity,0);
-  return occupancyRatio(occupied,items.some(room=>room.capacity==null)?null:capacity);
+  const capacity=items.reduce((sum,room)=>sum+(room.capacity??minimumRoomCapacity),0);
+  return occupancyRatio(occupied,capacity,items.some(room=>room.capacity==null));
 }
 function displayTotal(prefix,label,items){
   $(prefix+'Label').textContent=label;
