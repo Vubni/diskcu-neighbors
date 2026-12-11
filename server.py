@@ -122,6 +122,15 @@ def setup():
         """)
         setup_privacy(db)
         setup_agreements(db)
+        db.execute("""CREATE TABLE IF NOT EXISTS testers (
+            username TEXT PRIMARY KEY COLLATE NOCASE,
+            telegram_id INTEGER UNIQUE,
+            wing TEXT NOT NULL, num INTEGER NOT NULL, side TEXT NOT NULL)""")
+        db.execute("""CREATE TABLE IF NOT EXISTS tester_agreements (
+            tester_id INTEGER NOT NULL REFERENCES testers(telegram_id) ON DELETE CASCADE,
+            area TEXT NOT NULL, topic INTEGER NOT NULL, choices TEXT NOT NULL, prior TEXT,
+            revision TEXT NOT NULL, votes TEXT NOT NULL,
+            PRIMARY KEY (tester_id,area,topic))""")
         db.execute("UPDATE rooms SET capacity=2 WHERE capacity<2")
         db.execute("UPDATE rooms SET capacity=4 WHERE capacity>4")
         # Capacity reports remain separate, so an unmapped capacity is genuinely unknown.
@@ -214,9 +223,41 @@ def setup_agreements(db):
             END""")
 
 
-def agreement_api(db, data, uid):
+def tester_account(db, user):
+    uid, username = user["id"], user.get("username")
+    if uid == ADMIN_TELEGRAM_ID:
+        return None
+    match = """SELECT * FROM testers
+               WHERE telegram_id=? OR (telegram_id IS NULL AND username=?)"""
+    tester = db.execute(match, (uid, username)).fetchone()
+    if tester is None or tester["telegram_id"] is not None:
+        return tester
+    # The username comes from signed Telegram data. Claim it once, then use the ID.
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        tester = db.execute(match, (uid, username)).fetchone()
+        if tester is not None and tester["telegram_id"] is None:
+            db.execute("UPDATE testers SET telegram_id=? WHERE username=?", (uid, tester["username"]))
+            db.execute("DELETE FROM people WHERE id=?", (uid,))
+            tester = db.execute(match, (uid, username)).fetchone()
+    return tester
+
+
+def agreement_rows(db, wing, num, area, tester_id):
+    rows = {row["topic"]: row for row in db.execute(
+        "SELECT * FROM agreements WHERE (wing,num,area)=(?,?,?)", (wing, num, area))}
+    if tester_id is not None:
+        rows.update((row["topic"], row) for row in db.execute(
+            "SELECT * FROM tester_agreements WHERE (tester_id,area)=(?,?)", (tester_id, area)))
+    return rows
+
+
+def agreement_api(db, data, uid, tester=None):
     db.execute("BEGIN IMMEDIATE")
-    me = db.execute("SELECT wing,num,side FROM people WHERE id=?", (uid,)).fetchone()
+    if tester is None:
+        me = db.execute("SELECT wing,num,side FROM people WHERE id=?", (uid,)).fetchone()
+    else:
+        me = tester["wing"], tester["num"], tester["side"]
     if not me or list(me) != data.get("address"):
         raise Problem(403, "Адрес изменился. Открой раздел «Соседи» заново.")
     wing, num, side = me
@@ -226,7 +267,10 @@ def agreement_api(db, data, uid):
     area = "block" if scope == "block" else "single" if is_single(wing,num) else side
     total = db.execute("""SELECT count(*) FROM directory_people WHERE wing=? AND num=?
                           AND (? IN ('block','single') OR side=?)""",(wing,num,area,side)).fetchone()[0]
-    key = wing,num,area
+    tester_id = uid if tester is not None else None
+    if tester_id is not None:
+        total = max(2, total)
+    rows = agreement_rows(db, wing, num, area, tester_id)
     action = data.get("action","list")
     if action != "list":
         topic = data.get("topic")
@@ -235,9 +279,8 @@ def agreement_api(db, data, uid):
             raise Problem(400,"Неизвестная тема.")
         if total < 2:
             raise Problem(409,"Подожди, пока зарегистрируется сосед.")
-        where = " WHERE (wing,num,area,topic)=(?,?,?,?)"
-        full_key = (*key,topic)
-        row = db.execute("SELECT * FROM agreements"+where, full_key).fetchone()
+        row = rows.get(topic)
+        private = row is not None and "tester_id" in row.keys()
         if data.get("revision") != (row["revision"] if row else None):
             raise Problem(409,"Пункт изменился. Открой договорённости ещё раз.")
         if action == "propose":
@@ -248,37 +291,57 @@ def agreement_api(db, data, uid):
             if (topic,choices[0]) in {(0,5),(1,2),(1,3),(2,3),(3,3)}:
                 choices = [choices[0]] + [0]*(len(choices)-1)
             values = json.dumps(choices)
-            if not row or values != row["choices"]:
+            if not row or values != row["choices"] or (tester_id is not None and not private):
                 prior = row["choices"] if row and len(json.loads(row["votes"]))==total else row["prior"] if row else None
-                db.execute("INSERT OR REPLACE INTO agreements VALUES (?,?,?,?,?,?,hex(randomblob(16)),?)",
-                           (*full_key,values,prior,json.dumps([uid])))
+                if tester_id is not None:
+                    db.execute("""INSERT OR REPLACE INTO tester_agreements
+                                  VALUES (?,?,?,?,?,hex(randomblob(16)),?)""",
+                               (uid,area,topic,values,prior,json.dumps([uid])))
+                else:
+                    db.execute("INSERT OR REPLACE INTO agreements VALUES (?,?,?,?,?,?,hex(randomblob(16)),?)",
+                               (wing,num,area,topic,values,prior,json.dumps([uid])))
         elif action == "confirm" and row:
-            votes = set(json.loads(row["votes"])) | {uid}
-            db.execute("UPDATE agreements SET votes=?,prior=?"+where,
-                       (json.dumps(sorted(votes)),None if len(votes)==total else row["prior"],*full_key))
+            if tester_id is not None:
+                db.execute("""INSERT OR IGNORE INTO tester_agreements
+                              VALUES (?,?,?,?,?,hex(randomblob(16)),?)""",
+                           (uid,area,topic,row["choices"],row["prior"],json.dumps([uid])))
+            else:
+                votes = set(json.loads(row["votes"])) | {uid}
+                db.execute("""UPDATE agreements SET votes=?,prior=?
+                              WHERE (wing,num,area,topic)=(?,?,?,?)""",
+                           (json.dumps(sorted(votes)),None if len(votes)==total else row["prior"],
+                            wing,num,area,topic))
         else:
             raise Problem(400,"Неизвестное действие.")
+        rows = agreement_rows(db, wing, num, area, tester_id)
     items = {}
-    for row in db.execute("SELECT * FROM agreements WHERE (wing,num,area)=(?,?,?)",key):
+    for topic, row in rows.items():
         votes = json.loads(row["votes"])
-        items[row["topic"]] = dict(a=json.loads(row["choices"]), prior=json.loads(row["prior"]) if row["prior"] else None,
-                                   count=len(votes), mine=uid in votes, revision=row["revision"])
+        proposal = json.loads(row["choices"])
+        prior = json.loads(row["prior"]) if row["prior"] else None
+        items[topic] = dict(a=proposal, prior=prior, count=len(votes), mine=uid in votes,
+                            revision=row["revision"])
+        if "tester_id" in row.keys():
+            items[topic]["test"] = True
     return dict(total=total,items=items)
 
 
 def api(db, route, data, user):
     uid = user["id"]
+    tester = tester_account(db, user)
+    if tester is not None and route not in ("state", "browse", "residents", "agreements"):
+        raise Problem(403, "В тестовом режиме можно смотреть каталог и пробовать договорённости.")
     if route == "remove-profile":
         db.execute("BEGIN IMMEDIATE")
         db.execute("DELETE FROM people WHERE id=?",(uid,))
         if notices_exist(db):
             db.execute("DELETE FROM room_removal_notices WHERE id=?",(uid,))
         return {"me":None,"neighbors":[]}
-    registered = db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone()
-    if not registered and route not in ("join","lookup","state"):
+    registered = tester is None and db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone()
+    if tester is None and not registered and route not in ("join","lookup","state"):
         raise Problem(403,"Сначала заверши регистрацию.")
     if route == "agreements":
-        return agreement_api(db, data, uid)
+        return agreement_api(db, data, uid, tester)
     if route in ("admin-list", "evict", "resolve-capacity"):
         if uid != ADMIN_TELEGRAM_ID:
             raise Problem(403, "Доступно только администратору.")
@@ -308,7 +371,7 @@ def api(db, route, data, user):
     name = " ".join(filter(None, [user["first_name"], user.get("last_name")]))
     profile = (name, user.get("username"), user.get("photo_url"))
     if route in ("browse","residents"):
-        if not db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone():
+        if tester is None and not db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone():
             raise Problem(403,"Сначала укажи свою комнату.")
         if route == "residents":
             wing, num = data.get("wing"), data.get("num")
@@ -365,6 +428,8 @@ def api(db, route, data, user):
         return {"rooms":[rooms[key] for key in sorted(rooms)]}
     if route in ("join","resize"):
         db.execute("BEGIN IMMEDIATE")
+        if route == "join" and db.execute("SELECT 1 FROM testers WHERE telegram_id=?", (uid,)).fetchone():
+            raise Problem(403, "Для тебя уже назначена тестовая комната.")
     if route in ("lookup","join"):
         key = address(data)
         if route == "join":
@@ -411,6 +476,13 @@ def api(db, route, data, user):
 
     elif route != "state":
         raise Problem(404,"Страница не найдена.")
+    if tester is not None:
+        wing, num, side = tester["wing"], tester["num"], tester["side"]
+        room = db.execute("SELECT capacity FROM rooms WHERE (wing,num,side)=(?,?,?)",
+                          (wing,num,side)).fetchone()
+        me = dict(id=uid, name=name, username=profile[1], photo=profile[2],
+                  wing=wing, num=num, side=side, capacity=room["capacity"] if room else None)
+        return resident_state(db, uid, me, tester_id=uid)
     if registered and route in ("state","join"):
         db.execute("UPDATE resident_privacy SET last_open=? WHERE id=?",(int(time.time()),uid))
     old = db.execute("SELECT name,username,photo FROM people WHERE id=?", (uid,)).fetchone()
@@ -426,18 +498,23 @@ def api(db, route, data, user):
             if notice:
                 result["removedRoom"] = dict(notice)
         return result
+    return resident_state(db, uid, me)
+
+
+def resident_state(db, uid, me, tester_id=None):
+    wing, num, side = me["wing"], me["num"], me["side"]
+    single = is_single(wing, num)
     rows = db.execute("SELECT * FROM directory_people WHERE id!=? AND wing=? AND num/100=? ORDER BY name,id",
-                      (uid, me["wing"], me["num"]//100))
-    room_area = "single" if is_single(me["wing"],me["num"]) else me["side"]
-    pending = {"room":0,"block":0}
-    count = {"room":0,"block":0}
-    for item in db.execute("SELECT area,votes FROM agreements WHERE wing=? AND num=? AND area IN (?, 'block')",
-                           (me["wing"],me["num"],room_area)):
-        area = "block" if item["area"]=="block" else "room"
-        count[area] += 1
-        if uid not in json.loads(item["votes"]):
-            pending["block" if item["area"]=="block" else "room"] += 1
-    return {"agreementCount":count,"agreementPending":pending,"me":dict(me,single=is_single(me["wing"],me["num"])), "neighbors":[dict(r) for r in rows]}
+                      (uid, wing, num//100))
+    pending = {}
+    count = {}
+    for scope, area in (("room", "single" if single else side), ("block", "block")):
+        items = agreement_rows(db, wing, num, area, tester_id).values()
+        count[scope] = len(items)
+        pending[scope] = sum(uid not in json.loads(item["votes"]) for item in items)
+    return dict(agreementCount=count, agreementPending=pending,
+                me=dict(me,single=single), neighbors=[dict(row) for row in rows], tester=tester_id is not None)
+
 
 
 def load_assets():

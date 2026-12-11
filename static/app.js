@@ -137,7 +137,7 @@ function dashboard(){
   const m=state.me; form.hidden=true; $('pages').hidden=false; if(!activePage || activePage==='form') showPage('directory');
   updateOverflow();
   $('headline').textContent=m.wing+' · '+profileRoomNumber(m);
-  $('kicker').textContent=(demo?'Пример комнаты':'Твоя комната')+' · этаж '+Math.floor(m.num/100);
+  $('kicker').textContent=(demo?'Пример комнаты':state.tester?'Тестовый доступ':'Твоя комната')+' · этаж '+Math.floor(m.num/100);
   $('status').textContent=demo?'Режим просмотра · Жильцы вымышлены. Указать свою комнату можно в Telegram.':'';
   const floorPeople=state.neighbors.filter(p=>p.wing===m.wing && Math.floor(p.num/100)===Math.floor(m.num/100));
   const blockPeople=floorPeople.filter(p=>p.num===m.num);
@@ -153,7 +153,7 @@ function dashboard(){
   });
   const people=groups[tab];
   const entry=$('agreementEntry');
-  entry.hidden=demo || tab===2 || selectedSide!==null || !people.length;
+  entry.hidden=demo || tab===2 || selectedSide!==null || (!state.tester && !people.length);
   updateAgreementEntry();
   entry.onclick=()=>agreements.open(tab===0?'room':'block');
   if(tab===0 || !people.length){
@@ -249,7 +249,7 @@ async function init(){
     if(!demo)reportStartup('state_start');
     state=await api('state',{},controller.signal);
     rendering=true;
-    $('removeProfile').hidden=demo;
+    $('removeProfile').hidden=demo || state.tester;
     $('edit').hidden=demo;
     if(state.me) dashboard();else edit();
     reportStartup(demo ? 'preview_ready' : 'ui_ready');
@@ -321,7 +321,7 @@ for(const button of $('pages').children)button.onclick=()=>showPage(button.datas
 function updateOverflow(){
   const m=state.me;
   const occupied=m?1+state.neighbors.filter(p=>p.num===m.num&&p.side===m.side&&p.wing===m.wing).length:0;
-  $('overfull').hidden=demo || !m || occupied<=m.capacity || !['directory','profile'].includes(activePage);
+  $('overfull').hidden=demo || state.tester || !m || occupied<=m.capacity || !['directory','profile'].includes(activePage);
   if($('overfull').hidden)return;
   $('overflowCount').textContent='Занято '+occupancyRatio(occupied,m.capacity)+'. Проверь, правильно ли указана комната.';
 }
@@ -331,7 +331,7 @@ const saveCapacity=$('saveCapacity'), cancelResize=$('cancelResize');
 options('capacityOptions','capacity',[2,3,4]);
 function openCapacityDialog(){
   const m=state.me;
-  if(demo || !m)return;
+  if(demo || state.tester || !m)return;
   $('capacityAddress').textContent='Корпус '+m.wing+' · Комната '+profileRoomNumber(m);
   $('capacityError').textContent='';
   resizeForm.elements.capacity.value=String(m.capacity);
@@ -373,14 +373,16 @@ resizeForm.onsubmit=async event=>{
 };
 function renderProfile(){
   const m=state.me;
-  $('profileResize').hidden=demo;
+  $('profileResize').hidden=demo || state.tester;
+  $('edit').hidden=demo || state.tester;
+  $('removeProfile').hidden=demo || state.tester;
   $('myName').textContent=m.name;$('myHandle').textContent=m.username?'@'+m.username:'';
   $('portrait').textContent=m.name.trim()[0]||'•';
   if(m.photo?.startsWith('https://')){
     const image=new Image();image.alt='';image.onload=()=>$('portrait').replaceChildren(image);image.src=m.photo;
   }
   $('myWing').textContent=m.wing;$('myFloor').textContent=Math.floor(m.num/100);$('myRoom').textContent=profileRoomNumber(m);
-  const occupied=1+state.neighbors.filter(p=>p.wing===m.wing&&p.num===m.num&&p.side===m.side).length;
+  const occupied=(state.tester?0:1)+state.neighbors.filter(p=>p.wing===m.wing&&p.num===m.num&&p.side===m.side).length;
   $('occupancy').textContent='Занято '+occupancyRatio(occupied,m.capacity);
 }
 function chips(container,values,current,choose){
