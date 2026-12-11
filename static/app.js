@@ -85,6 +85,7 @@ async function api(route, data={}, signal) {
 }
 function resetCheck() {
   version++; checked=false; $('capacityRow').hidden=true; $('capacity').required=false; $('capacity').value='';
+  $('sides').closest('fieldset').hidden=form.elements.wing.value==='D'&&buildingMap.isSingleRoom('D',$('num').value);
   $('submit').firstChild.textContent='Продолжить '; $('status').textContent=demo?'Режим просмотра · Жильцы вымышлены. Указать свою комнату можно в Telegram.':'';
   if(!state.me && state.removedRoom){
     const {wing,num,side}=state.removedRoom;
@@ -94,9 +95,10 @@ function resetCheck() {
 }
 function edit() {
   if(demo)return;
-  showPage('form'); resetCheck(); form.hidden=false; $('directory').hidden=true; $('cancel').hidden=!state.me;
+  showPage('form'); form.hidden=false; $('directory').hidden=true; $('cancel').hidden=!state.me;
   const room=state.me;
   if(room){form.elements.wing.value=room.wing;form.elements.side.value=room.side;$('num').value=room.num;}
+  resetCheck();
   $('privacyConsent').required=!state.me;
   $('privacyConsentRow').hidden=!!state.me;
   $('privacyConsent').checked=false;
@@ -104,6 +106,9 @@ function edit() {
 form.oninput=e=>{if(e.target!==$('capacity')) resetCheck();};
 form.onsubmit=async e=>{
   e.preventDefault(); const current=version, data={wing:form.elements.wing.value,side:form.elements.side.value,num:$('num').value};
+  if(data.wing==='D'&&buildingMap.isSingleRoom(data.wing,data.num)){
+    data.side=state.me?.wing===data.wing&&state.me.num===Number(data.num)?state.me.side:'a';
+  }
   if($('privacyConsent').checked)data.consent='2026-12-11';
   $('submit').disabled=true;
   try {
@@ -123,10 +128,13 @@ function updateAgreementEntry(){
   entry.querySelector('small').textContent=pending?'Ждут твоего ответа · '+pending:
     empty?'Выбери тему для первой договорённости':(tab===0?'Свет, гости и личные вещи':'Ванная, продукты и уборка');
 }
+function profileRoomNumber(m){
+  return m.num+(m.wing==='D'&&m.single?'':m.side);
+}
 function dashboard(){
   const m=state.me; form.hidden=true; $('pages').hidden=false; if(!activePage || activePage==='form') showPage('directory');
   updateOverflow();
-  $('headline').textContent=m.wing+' · '+m.num+m.side;
+  $('headline').textContent=m.wing+' · '+profileRoomNumber(m);
   $('kicker').textContent=(demo?'Пример комнаты':'Твоя комната')+' · этаж '+Math.floor(m.num/100);
   $('status').textContent=demo?'Режим просмотра · Жильцы вымышлены. Указать свою комнату можно в Telegram.':'';
   const floorPeople=state.neighbors.filter(p=>p.wing===m.wing && Math.floor(p.num/100)===Math.floor(m.num/100));
@@ -312,7 +320,7 @@ options('capacityOptions','capacity',[2,3,4]);
 function openCapacityDialog(){
   const m=state.me;
   if(demo || !m)return;
-  $('capacityAddress').textContent='Корпус '+m.wing+' · Комната '+m.num+m.side;
+  $('capacityAddress').textContent='Корпус '+m.wing+' · Комната '+profileRoomNumber(m);
   $('capacityError').textContent='';
   resizeForm.elements.capacity.value=String(m.capacity);
   capacityDialog.showModal();
@@ -359,7 +367,7 @@ function renderProfile(){
   if(m.photo?.startsWith('https://')){
     const image=new Image();image.alt='';image.onload=()=>$('portrait').replaceChildren(image);image.src=m.photo;
   }
-  $('myWing').textContent=m.wing;$('myFloor').textContent=Math.floor(m.num/100);$('myRoom').textContent=m.num+m.side;
+  $('myWing').textContent=m.wing;$('myFloor').textContent=Math.floor(m.num/100);$('myRoom').textContent=profileRoomNumber(m);
   const occupied=1+state.neighbors.filter(p=>p.wing===m.wing&&p.num===m.num&&p.side===m.side).length;
   $('occupancy').textContent='Занято '+occupancyRatio(occupied,m.capacity);
 }
