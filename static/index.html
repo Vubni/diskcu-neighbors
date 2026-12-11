@@ -48,6 +48,15 @@
 <div class="identity"><span id="portrait" class="avatar"></span><div><strong id="myName"></strong><small id="myHandle"></small></div></div>
 <div class="facts"><div><small>Корпус</small><strong id="myWing"></strong></div><div><small>Этаж</small><strong id="myFloor"></strong></div><div><small>Комната</small><strong id="myRoom"></strong></div></div>
 <div class="sectionHead"><span id="occupancy" aria-live="polite"></span><button class="link" id="edit">Сменить комнату</button></div>
+<details id="birthdayPanel" hidden>
+<summary>🎂 День рождения <span id="birthdayCurrent"></span></summary>
+<p class="hint">Сохраняя дату, ты разрешаешь боту каждый год в 00:00 по Москве поздравлять тебя по имени в группе «ЦУ в Диске». Соседи в каталоге дату не увидят. Для 29 февраля в обычный год поздравим 28-го.</p>
+<form id="birthdayForm">
+<label>День и месяц <input id="birthdayDate" placeholder="ДД.ММ" maxlength="5" required autocomplete="off"></label>
+<button class="primary" type="submit">Сохранить и включить поздравления</button>
+<button class="link" type="button" id="birthdayDelete" hidden>Удалить дату и отключить поздравления</button>
+<p id="birthdayStatus" role="status"></p>
+</form></details>
 <button class="capacityButton" data-resize id="profileResize" type="button" hidden>Изменить вместимость <span class="chevron" aria-hidden="true"></span></button>
 <a class="link" href="/privacy" target="_blank" rel="noopener">Как используются мои данные</a>
 <button class="link" type="button" hidden id="removeProfile">Удалить профиль и отозвать согласие</button>

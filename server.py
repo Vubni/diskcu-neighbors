@@ -1,3 +1,4 @@
+from datetime import date
 import gzip
 import hashlib
 import json
@@ -118,6 +119,11 @@ def setup():
           FOREIGN KEY (wing,num,side) REFERENCES rooms);
         """)
         db.executescript("""
+        CREATE TABLE IF NOT EXISTS birthdays (
+          id INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
+          day_month TEXT NOT NULL, sent_year INTEGER);
+        CREATE TABLE IF NOT EXISTS birthday_group (
+          singleton INTEGER PRIMARY KEY CHECK(singleton=1), chat_id INTEGER NOT NULL);
         CREATE INDEX IF NOT EXISTS residents_room ON people(wing,num,side);
         CREATE INDEX IF NOT EXISTS residents_floor ON people((num/100));
         """)
@@ -341,6 +347,23 @@ def api(db, route, data, user):
     registered = tester is None and db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone()
     if tester is None and not registered and route not in ("join","lookup","state"):
         raise Problem(403,"Сначала заверши регистрацию.")
+    if route == "birthday":
+        value = data.get("birthday")
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone():
+            raise Problem(403,"Сначала заверши регистрацию.")
+        if value == "":
+            db.execute("DELETE FROM birthdays WHERE id=?", (uid,))
+        else:
+            if not isinstance(value,str) or not re.fullmatch(r"[0-9]{2}\.[0-9]{2}",value):
+                raise Problem(400,"Введи день и месяц в формате ДД.ММ.")
+            try:
+                date(2000,int(value[3:]),int(value[:2]))
+            except ValueError:
+                raise Problem(400,"Такой даты нет. Проверь день и месяц.")
+            db.execute("""INSERT INTO birthdays(id,day_month) VALUES(?,?)
+                          ON CONFLICT(id) DO UPDATE SET day_month=excluded.day_month""",(uid,value))
+        return {"birthday":value}
     if route == "agreements":
         return agreement_api(db, data, uid, tester)
     if route in ("admin-list", "evict", "resolve-capacity"):
@@ -516,7 +539,8 @@ def resident_state(db, uid, me, tester_id=None):
         items = agreement_rows(db, wing, num, area, tester_id).values()
         count[scope] = len(items)
         pending[scope] = sum(uid not in json.loads(item["votes"]) for item in items)
-    return dict(agreementCount=count, agreementPending=pending,
+    birthday = tester_id is None and db.execute("SELECT day_month FROM birthdays WHERE id=?", (uid,)).fetchone()
+    return dict(birthday=birthday[0] if birthday else "", agreementCount=count, agreementPending=pending,
                 me=dict(me,single=single), neighbors=[dict(row) for row in rows], tester=tester_id is not None)
 
 

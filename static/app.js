@@ -378,7 +378,29 @@ resizeForm.onsubmit=async event=>{
     saveCapacity.disabled=cancelResize.disabled=choices.disabled=false;
   }
 };
+function showBirthday(){
+  const value=state.birthday || '';
+  $('birthdayPanel').hidden=demo || state.tester;
+  $('birthdayCurrent').textContent=value;
+  $('birthdayDate').value=value;
+  $('birthdayDelete').hidden=!value;
+  $('birthdayStatus').textContent='';
+}
+async function saveBirthday(birthday){
+  const buttons=$('birthdayForm').querySelectorAll('button');
+  buttons.forEach(b=>b.disabled=true);
+  try{
+    const result=await api('birthday',{birthday});
+    state.birthday=result.birthday;
+    showBirthday();
+    $('birthdayStatus').textContent=birthday?'Дата сохранена.':'Поздравления отключены.';
+  }catch(error){$('birthdayStatus').textContent=error.message;}
+  finally{buttons.forEach(b=>b.disabled=false);}
+}
+$('birthdayForm').onsubmit=e=>{e.preventDefault();saveBirthday($('birthdayDate').value.trim());};
+$('birthdayDelete').onclick=()=>saveBirthday('');
 function renderProfile(){
+  showBirthday();
   const m=state.me;
   $('profileResize').hidden=demo || state.tester;
   $('edit').hidden=demo || state.tester;

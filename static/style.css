@@ -193,3 +193,10 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--action);outline-off
 }
 #pages button { display:grid; justify-items:center; align-content:center; gap:3px; min-height:49px; padding:4px 1px; font-size:11px }
 #pages button[aria-current=page] { color:var(--action); background:var(--soft); box-shadow:none }
+
+#birthdayPanel {margin:14px 0;padding:14px;border:1px solid var(--line);border-radius:16px}
+#birthdayPanel summary {cursor:pointer;font-weight:600}
+#birthdayCurrent {float:right;color:var(--action)}
+#birthdayDate {display:block;width:100%;margin:8px 0;padding:12px;background:var(--field,#fff);color:var(--ink);border:1px solid var(--line);border-radius:12px;font:inherit}
+#birthdayForm button {height:auto;white-space:normal;padding:12px}
+#birthdayStatus {font-size:14px;margin:6px 0}
