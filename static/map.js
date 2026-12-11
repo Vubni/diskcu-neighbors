@@ -220,7 +220,6 @@ const buildingMap = (() => {
              [980,402],[980,360],[1050,360],[1050,402],[1226,402],[1226,736],[14,736]]
   };
   const bLevels=[2,3,4,5];
-  const unlabelledB='M224 188H376V270H224V230H272V270 M224 188V197 M224 209V230';
   const buildingB={
     hallY:560,
     sectionBounds:[[0,575],[510,984],[875,1240]],
@@ -233,7 +232,7 @@ const buildingMap = (() => {
       hall:[201,124,560,1140],
       stairs:[[315,449,112,89],[984,398,67,142]],
       lifts:[[273,308,46,49],[329,375,47,70]],
-      kitchen:[[556,398,88,146]],wc:[[556,521,32,28]],
+      kitchen:[[556,398,88,146]],wc:[[556,521,32,28]],coworking:[[224,188,152,82]],
       corridorPath:'M105 124H283 M201 124V560 M94 560H1140 M201 509H315 M602 560V544 M1018 560V540',
       partitions:'M224 272H376 M431 448V542H553 M493 448V510 M224 449H309 M16 597H66V627'
     },
@@ -267,9 +266,7 @@ const buildingMap = (() => {
       layouts:Object.fromEntries(bLevels.map(level=>[level,
         buildingB.layout.map(zone=>zone.map(side=>side.map(room=>level+room.slice(1))))])),
       outline:[[12,12],[380,12],[380,445],[552,445],[552,394],[1226,394],[1226,736],[12,736]],
-      landmarks:{1:buildingB.firstPlaces,...Object.fromEntries(bLevels.map(level=>[level,level===4?
-        {...buildingB.places,coworking:[[224,188,152,82]]}:
-        {...buildingB.places,partitions:buildingB.places.partitions+' '+unlabelledB}]))}
+      landmarks:{1:buildingB.firstPlaces,...Object.fromEntries(bLevels.map(level=>[level,buildingB.places]))}
     }
   };
   const planData=()=>buildings[building];
@@ -445,7 +442,7 @@ const buildingMap = (() => {
     return `<div class="board newPlan"><div class="mapBoardHead"><strong>Этаж ${floor}</strong><span>${blocks.size?'Выберите блок':'Без жилых комнат'}</span></div>
       <div class="scroll"><div>${floorDrawing(blocks)}</div></div>
       ${legend()}<div class="planTools">${blocks.size?'<span><i></i> Выбранный блок</span>':''}<div class="mapZoom"><button class="zoom" data-zoom="out" aria-label="Уменьшить карту">−</button><button class="zoom" data-zoom="in" aria-label="Увеличить план">+</button></div></div>
-      ${blocks.size?'':`<div class="mapFeedback"><p>Знаешь, что где находится на первом этаже?</p>
+      ${blocks.size?'':`<div class="mapFeedback"><p>Расположение коворкинга и других помещений на первом этаже уточняется.</p>
         <a class="mapFeedbackLink" href="https://t.me/egor_vubni" target="_blank" rel="noopener" data-map-feedback>Уточнить карту в Telegram</a></div>`}</div>`;
   }
   function labelPoint(room){
@@ -804,7 +801,7 @@ const buildingMap = (() => {
       const kind=data.place;
       const title=placeLabel(kind,Number(data.placeIndex));
       const location=kind==='kitchen'&&building==='B'?' · рядом с '+floor+'09.a':kind==='kitchen'?(Number(data.placeIndex)===0?' · рядом с '+(floor===2?'205.b':floor+'06.b'):' · рядом с '+(floor===2?'215.a':floor+'16.a')):
-        kind==='coworking'&&building==='B'?' · напротив 403.b':
+        kind==='coworking'&&building==='B'?' · напротив '+floor+'03.b':
         kind==='coworking'?' · рядом с блоком '+(floor===2?'208':floor+'09'):'';
       return showDialog(title,'Корпус '+building+' · '+floor+' этаж'+location);
     }
