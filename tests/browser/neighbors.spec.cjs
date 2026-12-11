@@ -139,6 +139,16 @@ test("shows all blocks on the complete building D plans and opens newly mapped r
   await page.getByRole("button", { name: "Корпус D", exact: true }).click();
   const blocks = page.locator(".floorplan [data-block]");
   await expect(page.getByRole("button", { name: "4 этаж" })).toHaveAttribute("aria-pressed", "true");
+
+  const kitchen = page.getByRole("button", { name: "Кухня (примерно)", exact: true });
+  const kitchenDialog = page.getByRole("dialog");
+  for (const floor of [2, 3, 4]) {
+    await page.getByRole("button", { name: `${floor} этаж` }).click();
+    await expect(kitchen).toHaveAttribute("transform", "translate(630 456)");
+    await kitchen.click();
+    await expect(kitchenDialog).toContainText(`Рядом с ${floor}11.b`);
+    await kitchenDialog.getByRole("button", { name: "Закрыть", exact: true }).click();
+  }
   await expect(blocks).toHaveCount(16);
   await page.getByRole("button", { name: "2 этаж" }).click();
   await expect(blocks).toHaveCount(16);
