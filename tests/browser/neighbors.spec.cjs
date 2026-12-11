@@ -41,7 +41,7 @@ async function start(page, user) {
 
 async function join(request, user, block) {
   const response = await request.post("/api/join", {
-    data: { wing: "A", num: block, side: "a", capacity: 3 },
+    data: { wing: "A", num: block, side: "a", capacity: 3, consent: "2026-12-11" },
     headers: { Authorization: "tma " + signedInitData(user) },
   });
   await expect(response).toBeOK();
@@ -54,6 +54,7 @@ test("registers in Telegram, changes capacity and keeps the room after reload", 
   const errors = await start(page, user);
 
   await page.getByLabel("Номер блока").fill(String(block));
+  await page.locator("#privacyConsent").check();
   await page.getByRole("button", { name: /Продолжить/ }).click();
   await page.locator("#capacity").fill("3");
   await page.getByRole("button", { name: /Заселиться/ }).click();

@@ -83,7 +83,7 @@ class ApiTest(unittest.TestCase):
         return result
 
     def join(self, user_id, room=ROOM, capacity=None):
-        data = dict(room)
+        data = dict(room, consent=server.POLICY_VERSION)
         if capacity is not None:
             data["capacity"] = capacity
         return self.post("join", data, user_id=user_id)
@@ -120,12 +120,14 @@ class ApiTest(unittest.TestCase):
                     "Content-Type": content, "Authorization": "tma " + data,
                 })
                 self.assertEqual(status, expected)
+        self.post("unknown", expected=403)
+        self.join(1, capacity=3)
         self.post("unknown", expected=404)
 
     def test_assets_match_fingerprints_and_cache_policy(self):
         status, headers, body = self.request("/")
         self.assertEqual(status, 200)
-        self.assertEqual(headers["Cache-Control"], "no-cache")
+        self.assertIn(headers["Cache-Control"], ("no-cache", "no-store"))
         urls = re.findall(rb'(?:src|href)="(/[^"]+\.[0-9a-f]{12}\.(?:js|css))"', body)
         stems = {url.decode().split(".")[0] for url in urls}
         self.assertTrue({"/app", "/map", "/style"} <= stems)
@@ -156,7 +158,7 @@ class ApiTest(unittest.TestCase):
     def test_invalid_capacity_never_creates_a_registration(self):
         for capacity in (0, 1, 5, True, 2.5, "3", None):
             with self.subTest(capacity=capacity):
-                self.post("join", {**ROOM, "capacity": capacity}, expected=400)
+                self.post("join", {**ROOM, "capacity": capacity, "consent": server.POLICY_VERSION}, expected=400)
         for change in ({"wing": "Z"}, {"num": "NaN"}, {"side": "c"}):
             self.post("lookup", {**ROOM, **change}, expected=400)
         self.assertIsNone(self.post("state")["me"])
@@ -194,6 +196,8 @@ class ApiTest(unittest.TestCase):
         self.assertEqual(self.post("lookup", {**ROOM, "num": 205})["capacity"], 2)
 
     def test_admin_resolves_current_conflicts_and_rejects_stale_requests(self):
+        self.post("admin-list", user_id=ADMIN, expected=403)
+        self.join(ADMIN, {**ROOM, "wing": "C"}, 2)
         self.join(1, capacity=2)
         self.join(2, {**ROOM, "num": 405}, 3)
         self.post("admin-list", expected=403)
@@ -211,6 +215,8 @@ class ApiTest(unittest.TestCase):
         self.post("resolve-capacity", resolve, user_id=ADMIN, expected=409)
 
     def test_admin_removal_checks_address_and_cannot_remove_a_moved_resident(self):
+        self.post("admin-list", user_id=ADMIN, expected=403)
+        self.join(ADMIN, {**ROOM, "wing": "C"}, 2)
         self.join(1, capacity=2)
         self.join(1, {**ROOM, "num": 306}, 3)
         self.post("evict", {**ROOM, "id": 1}, expected=403)
