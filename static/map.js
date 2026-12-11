@@ -95,6 +95,10 @@ const buildingMap = (() => {
   // Architectural strokes use the rectified photograph's coordinate system.
   const outlineA=[[6,6],[243,6],[243,184],[211,184],[211,256],[791,256],[791,184],[760,184],[760,7],[994,7],[994,494],[7,494]];
   function entryDirection(room) {
+    if(building==='A' && floor===1){
+      const block=Number(room.split('.')[0]);
+      return block<=104?'top':block===109?'right':'left';
+    }
     if(building==='D'){
       const {entries,atlas}=planData();
       return entries[floor][Number(room.split('.')[0])%100]??(atlas[floor].rooms[room][0][1]<630?'bottom':'top');
@@ -143,7 +147,7 @@ const buildingMap = (() => {
         windows.push(vertical?`M${cx} ${cy-7}v14`:`M${cx-7} ${cy}h14`);
       });
     
-      if(building==='D')continue;
+      if(building==='D' || (building==='A' && floor===1))continue;
       const face=vertical?(direction===1?block.X:block.x):(direction===1?block.Y:block.y);
       const [left,,cross,right]=planData().landmarks[floor].hall;
       const spine=vertical?(face<plan.w/2?left:right):cross;
@@ -188,6 +192,73 @@ const buildingMap = (() => {
   const landmarks={2:{...commonAreasA,play:[[13,12,100,116]]},
                    3:commonAreasA,4:commonAreasA,5:commonAreasA};
   const rectangle=(x,y,X,Y)=>[[x,y],[X,y],[X,Y],[x,Y]];
+  const firstA={w:typicalA.w,h:typicalA.h,outline:[
+    [6,6],[242,6],[242,181],[209,181],[209,260],[413,260],[413,211],[481,211],[481,257],
+    [518,257],[518,211],[586,211],[586,260],[754,260],[754,7],[994,7],[994,494],
+    [795,494],[795,476],[780,476],[780,494],[6,494]
+  ],rooms:{
+    '101':rectangle(581,439,698,488), '102':rectangle(706,440,771,488),
+    '103':rectangle(799,435,864,488), '104':rectangle(936,398,988,488),
+    '105':rectangle(932,310,988,359), '106':rectangle(938,188,988,248),
+    '107':rectangle(944,130,988,184),
+    '108.a':[[925,12],[988,12],[988,73],[936,73],[936,49],[925,49]],
+    '108.b':rectangle(938,76,988,124),
+    '109.a':rectangle(764,76,818,121),
+    '109.b':[[764,12],[852,12],[852,40],[820,40],[820,72],[764,72]]
+  }};
+  const basementA={w:typicalA.w,h:typicalA.h,outline:[
+    [6,6],[245,6],[245,185],[213,185],[213,257],[788,257],[788,186],[758,186],
+    [758,7],[994,7],[994,350],[988,350],[988,386],[994,386],[994,494],[7,494]
+  ],rooms:{}};
+  const firstAPlaces={
+    stairs:[[28,216,78,19],[146,239,41,79],[793,134,54,30],[813,242,42,76],[887,458,41,31]],
+    lifts:[[196,312,35,44],[761,312,36,44]],
+    corridorPath:[
+      'M122 84V375H966 M878 87V375 M800 85H949 M878 145H945 M878 261H952 M878 283H954 M878 332H922',
+      'M122 161H94 M122 204H143 M122 231H106 M122 272H103 M122 375H9 M122 375V350',
+      'M317 375V310H674 M501 310V222 M560 310V375 M175 261V237H209 M157 317H175V263',
+      'M811 281V245H781 M825 282V314H846 M618 375V439 M787 375V486 M855 375V435 M907 375V430'
+    ].join(' '),
+    partitions:[
+      'M91 10V77 M10 82H92V149 M10 151H95 M137 12V69 M137 90V124H239',
+      'M10 188H105 M10 238H108V267 M10 305H106V343H100 M68 306V329 M85 306V322',
+      'M141 127H241 M141 127V194 M141 217V354H194 M148 228H201V279 M193 319V356',
+      'M206 264H297V288 M297 264H376V288 M416 219V264H424 M445 252V265H477 M526 220V256',
+      'M583 220V263H616 M617 263V288 M716 262V290H695 M802 265V309 M804 328H852V356',
+      'M12 417H44V398 M44 417V488 M181 409V448H243V489 M245 390V489 M300 398V488',
+      'M305 433H359V445 M359 432V416 M377 395V439H356 M415 358V407 M444 405H546',
+      'M509 418H530 M543 450H566V486 M579 398V488 M582 419H606 M644 440V445 M701 391V490',
+      'M704 398H762V421 M704 436H765 M800 396H855V422 M800 419V434 M855 436H865',
+      'M869 389V491 M890 397V451H935 M936 433H954 M888 453H933',
+      'M820 121V97 M842 122V101H854 M860 125H874 M889 9V65H909 M915 126H938',
+      'M760 129H787 M787 168H853V192 M766 228H852V207 M889 156H920V183 M920 190V229 M936 185V239',
+      'M889 256H931 M912 279H968 M890 310H909 M890 318V356H930 M932 310V358'
+    ].join(' ')
+  };
+  const basementAPlaces={
+    stairs:[[38,217,72,22],[146,265,43,82],[790,116,65,43],[811,270,43,81],[876,460,49,26]],
+    luggage:[[767,12,221,81]],laundry:[[770,391,79,98]],
+    corridorPath:[
+      'M124 101V374H960V455 M875 92V374 M875 106H799V153 M875 245H817V293',
+      'M124 162H95 M124 216H146 M124 260H176V312H153 M124 275H12 M124 374H55V342',
+      'M277 374V340 M309 374V348 M489 374V344 M614 374V344 M734 374V343',
+      'M80 374V440 M275 374V435 M340 374V431 M490 374V432 M622 374V433',
+      'M853 374V460H807 M875 148H911 M875 216H908 M875 301H910 M875 333H908'
+    ].join(' '),
+    partitions:[
+      'M95 9V146H76 M61 46V124 M10 148H49V175H93 M146 8V93 M142 124H235',
+      'M10 212H111 M10 249H110 M10 285H103 M10 316H102 M10 356H110V282',
+      'M145 123V194 M146 179H180V126 M145 229H205 M141 260V358H196V299 M198 264V357',
+      'M201 267H359V354 M206 300H244V352 M232 269V288H214 M251 268V302H284 M284 265V307H313 M299 307V350',
+      'M363 359H478 M478 263V313H500V360H608 M618 264V359 M644 355V305H808 M702 310V355 M757 309V354',
+      'M10 441H75V391 M12 388H105 M114 388H265 M175 448V490 M264 389V490',
+      'M296 390V490 M307 414H410V489 M338 390H412 M414 390H524 M529 409V489 M584 428V489',
+      'M625 389H697V490 M700 388H763V404 M708 410H760 M767 390V455 M705 485H844V471',
+      'M808 164H856V193 M801 224H857V210 M801 248H858 M858 259V354H803',
+      'M890 126H989 M890 137V178H989 M888 224V251H988 M886 283H989 M887 293V351H988',
+      'M871 390V458H933V487 M874 478H921'
+    ].join(' ')
+  };
   // B2–B5 have the same room outlines and numbering on the supplied plans.
   const typicalB={w:1240,h:750,rooms:{
     '401.b':[[16,16],[153,16],[153,66],[105,66],[105,110],[16,110]],
@@ -377,7 +448,16 @@ const buildingMap = (() => {
     }
   };
   const buildings={
-    A:{atlas,layouts,outline:outlineA,landmarks},
+    A:{
+      atlas:{[-1]:basementA,1:firstA,...atlas},
+      layouts:{
+        [-1]:[[],[],[]],
+        1:[[],[['101','102']],[['109.b','109.a','108.a','108.b','107','106','105','103','104']]],
+        ...layouts
+      },
+      outline:outlineA,
+      landmarks:{[-1]:basementAPlaces,1:firstAPlaces,...landmarks}
+    },
     B:{
       atlas:{1:firstB,...Object.fromEntries(bLevels.map(level=>[level,addressedPlan(typicalB,level)]))},
       layouts:Object.fromEntries(bLevels.map(level=>[level,
@@ -392,7 +472,7 @@ const buildingMap = (() => {
   function circulation(){
     const {hall,corridorPath}=planData().landmarks[floor];
     let path=corridorPath;
-    if(building==='A'){
+    if(building==='A' && !path){
       const [l,t,b,r]=hall;
       path=`M${l} ${t}V${b}H${r}V${t}`;
       for(const [outer,inner,partition,,top] of kitchenCorners){
@@ -415,7 +495,11 @@ const buildingMap = (() => {
     play:{label:'Игровая зона',className:'playSign',
       icon:'M8 7h8q3 0 4 4l1 5q0 4-3 2l-3-3H9l-3 3q-3 2-3-2l1-5q1-4 4-4ZM6 11h5m-2.5-2.5v5M15 11h.1m3 2h.1'},
     coworking:{label:'Коворкинг',className:'workSign',
-      icon:'M4 4h16v12H4ZM12 16v4m-4 0h8'}
+      icon:'M4 4h16v12H4ZM12 16v4m-4 0h8'},
+    luggage:{label:'Багажная',className:'luggageSign',
+      icon:'M5 8h14a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2Zm4 0V5h6v3m-7 2v8m8-8v8'},
+    laundry:{label:'Прачечная',className:'laundrySign',
+      icon:'M5 3h14v18H5Zm0 5h14m-11-3h.1m3 0h.1M16 14a4 4 0 1 0-8 0 4 4 0 0 0 8 0Zm-7.5 0c1-1 2-1 3.5 0s2.5 1 3.5 0'}
   };
   function placeIcon(type) {
     return `<path d="${type.icon}" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -561,11 +645,13 @@ const buildingMap = (() => {
   }
   function plan(){
     const blocks=floorBlocks();
-    return `<div class="board newPlan"><div class="mapBoardHead"><strong>Этаж ${floor}</strong><span>${blocks.size?'Выберите блок':'Без жилых комнат'}</span></div>
+    const heading=floor===-1?'Подвал · этаж −1':'Этаж '+floor;
+    const caption=blocks.size?'Выберите блок':floor===-1?'На плане нет номеров комнат':'Без жилых комнат';
+    return `<div class="board newPlan"><div class="mapBoardHead"><strong>${heading}</strong><span>${caption}</span></div>
       <div class="scroll"><div>${floorDrawing(blocks)}</div></div>
       ${legend()}<div class="planTools">${blocks.size?'<span><i></i> Выбранный блок</span>':''}<div class="mapZoom"><button class="zoom" data-zoom="out" aria-label="Уменьшить карту">−</button><button class="zoom" data-zoom="in" aria-label="Увеличить план">+</button></div></div>
-      ${blocks.size?'':`<div class="mapFeedback"><p>Расположение коворкинга и других помещений на первом этаже уточняется.</p>
-        <a class="mapFeedbackLink" href="https://t.me/egor_vubni" target="_blank" rel="noopener" data-map-feedback>Уточнить карту в Telegram</a></div>`}</div>`;
+      ${building==='B' && floor===1?`<div class="mapFeedback"><p>Расположение коворкинга и других помещений на первом этаже уточняется.</p>
+        <a class="mapFeedbackLink" href="https://t.me/egor_vubni" target="_blank" rel="noopener" data-map-feedback>Уточнить карту в Telegram</a></div>`:''}</div>`;
   }
   function labelPoint(room){
     // Find the centre of the widest horizontal strip through a stepped room.
@@ -931,7 +1017,7 @@ const buildingMap = (() => {
       const location=kind==='kitchen'&&building==='B'?' · рядом с '+floor+'09.a':kind==='kitchen'?(Number(data.placeIndex)===0?' · рядом с '+(floor===2?'205.b':floor+'06.b'):' · рядом с '+(floor===2?'215.a':floor+'16.a')):
         kind==='coworking'&&building==='B'?' · напротив '+floor+'03.b':
         kind==='coworking'?' · рядом с блоком '+(floor===2?'208':floor+'09'):'';
-      return showDialog(title,'Корпус '+building+' · '+floor+' этаж'+location);
+      return showDialog(title,'Корпус '+building+' · '+(floor===-1?'−1 этаж':floor+' этаж')+location);
     }
 
     const nextBuilding=data.building||data.campusBuilding;
@@ -957,7 +1043,7 @@ const buildingMap = (() => {
       const scroller=stage.querySelector('.scroll');
       const offset=scroller?.scrollLeft??0;
       floor=next;
-      if(layouts[next])selected=sameRoom??layouts[next][zone][0][0];
+      if(layouts[next])selected=sameRoom??layouts[next][zone].flat()[0]??Object.keys(atlas[next].rooms)[0]??selected;
       else current=0;
       focusedRoom=null;
       sheetOpen=false;

@@ -170,3 +170,45 @@ test("shows all blocks on the complete building D plans and opens newly mapped r
   await expect(sheet.locator(".mapRoomLinks button")).toHaveText(["Комната 203"]);
   expect(errors).toEqual([]);
 });
+
+test("opens both lower floors of building A with their room and facility labels", async ({ page }, testInfo) => {
+  const offset = projectOffset(testInfo);
+  const number = String(101 + offset);
+  const user = { id: 7401 + offset, first_name: "Жилец первого этажа" };
+  const errors = await start(page, user);
+  await page.setViewportSize({ width: 320, height: 800 });
+
+  await page.getByLabel("Номер блока").fill(number);
+  await expect(page.locator("#sides")).toBeHidden();
+  await page.locator("#privacyConsent").check();
+  await page.getByRole("button", { name: /Продолжить/ }).click();
+  await page.locator("#capacity").fill("3");
+  await page.getByRole("button", { name: /Заселиться/ }).click();
+  await expect(page.locator("#myRoom")).toHaveText(number);
+  await page.getByRole("button", { name: "Карта", exact: true }).click();
+  await expect(page.getByRole("button", { name: "1 этаж", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".floorplan [data-block]")).toHaveCount(9);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+
+  await page.getByRole("button", { name: "−1 этаж, подвал" }).click();
+  await expect(page.getByText("Подвал · этаж −1", { exact: true })).toBeVisible();
+  await expect(page.locator(".floorplan [data-block]")).toHaveCount(0);
+  const dialog = page.getByRole("dialog");
+  for (const [label, position] of [["Багажная", "translate(767 12)"], ["Прачечная", "translate(770 391)"]]) {
+    const facility = page.getByRole("button", { name: label, exact: true });
+    await expect(facility).toHaveAttribute("transform", position);
+    await facility.click();
+    await expect(dialog.getByRole("heading", { name: label })).toBeVisible();
+    await dialog.getByRole("button", { name: "Закрыть", exact: true }).click();
+  }
+
+  await page.getByRole("button", { name: "Коридор", exact: true }).click();
+  await page.locator(".zones").getByRole("button", { name: "Правая часть" }).click();
+  await expect(page.locator(".aisle [data-place=luggage]")).toBeVisible();
+  await expect(page.locator(".aisle [data-place=laundry]")).toBeVisible();
+  await page.getByRole("button", { name: "1 этаж", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Номер комнаты или блока" }).fill("109б");
+  await page.getByRole("button", { name: "Найти", exact: true }).click();
+  await expect(page.locator(".mapRoomLinks button[data-room='109.b']")).toBeVisible();
+  expect(errors).toEqual([]);
+});

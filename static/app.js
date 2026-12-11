@@ -85,9 +85,12 @@ async function api(route, data={}, signal) {
   if (!response.ok) throw Error(result.error||'Не удалось загрузить данные.');
   return result;
 }
+function usesUnletteredAddress(wing,num){
+  return (wing==='D' || (wing==='A' && Math.floor(num/100)===1)) && buildingMap.isSingleRoom(wing,num);
+}
 function resetCheck() {
   version++; checked=false; $('capacityRow').hidden=true; $('capacity').required=false; $('capacity').value='';
-  $('sides').closest('fieldset').hidden=form.elements.wing.value==='D'&&buildingMap.isSingleRoom('D',$('num').value);
+  $('sides').closest('fieldset').hidden=usesUnletteredAddress(form.elements.wing.value,$('num').value);
   $('submit').firstChild.textContent='Продолжить '; $('status').textContent=demo?'Режим просмотра · Жильцы вымышлены. Указать свою комнату можно в Telegram.':'';
   if(!state.me && state.removedRoom){
     const {wing,num,side}=state.removedRoom;
@@ -108,7 +111,7 @@ function edit() {
 form.oninput=e=>{if(e.target!==$('capacity')) resetCheck();};
 form.onsubmit=async e=>{
   e.preventDefault(); const current=version, data={wing:form.elements.wing.value,side:form.elements.side.value,num:$('num').value};
-  if(data.wing==='D'&&buildingMap.isSingleRoom(data.wing,data.num)){
+  if(usesUnletteredAddress(data.wing,data.num)){
     data.side=state.me?.wing===data.wing&&state.me.num===Number(data.num)?state.me.side:'a';
   }
   if($('privacyConsent').checked)data.consent='2026-12-11';
@@ -131,7 +134,7 @@ function updateAgreementEntry(){
     empty?'Выбери тему для первой договорённости':(tab===0?'Свет, гости и личные вещи':'Ванная, продукты и уборка');
 }
 function profileRoomNumber(m){
-  return m.num+(m.wing==='D'&&m.single?'':m.side);
+  return m.num+(usesUnletteredAddress(m.wing,m.num)?'':m.side);
 }
 function dashboard(){
   const m=state.me; form.hidden=true; $('pages').hidden=false; if(!activePage || activePage==='form') showPage('directory');
@@ -175,6 +178,10 @@ function dashboard(){
     back.textContent=selectedSide!==null?'← К комнатам блока '+num:'← К блокам этажа';
     back.onclick=()=>{if(selectedSide!==null)selectedSide=null;else selectedBlock=null;changeNeighbors(-1);window.scrollTo(0,neighborScroll.pop() ?? 0);};
     $('list').append(back);
+  }
+  if(usesUnletteredAddress(m.wing,num)){
+    showNeighbors(residents);
+    return;
   }
   if(selectedSide!==null){
     const title=document.createElement('h3');
@@ -221,7 +228,7 @@ function showNeighbors(people){
 function person(p,target=$('list'),label=p.name){
   const row=document.createElement(demo?'div':'a'), av=avatar(p), info=document.createElement('div'), name=document.createElement('strong'), sub=document.createElement('small');
   row.className='person';
-  name.textContent=label;sub.textContent=p.wing+' · '+p.num+p.side+(p.username?' · @'+p.username:'');info.append(name,sub);row.append(av,info);
+  name.textContent=label;sub.textContent=p.wing+' · '+profileRoomNumber(p)+(p.username?' · @'+p.username:'');info.append(name,sub);row.append(av,info);
   if(!demo){
     row.href=p.username?'https://t.me/'+encodeURIComponent(p.username):'tg://user?id='+p.id;
     if(p.username&&tg) row.onclick=e=>{e.preventDefault();tg.openTelegramLink(row.href);};

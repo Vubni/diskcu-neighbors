@@ -217,8 +217,6 @@
 .walkHead svg { width:80px; height:43px }
 @media (max-width:350px) {
   .mapFloors button { min-width:29px }
-  .mapControls { flex-wrap:nowrap }
-  .mapBuildingB .mapControls { flex-wrap:wrap }
   .mapBuildings button { font-size:12px }
 }
 .mapControls {
@@ -235,11 +233,15 @@
 .cookSign { --landmark-area:#f8e9d1; --landmark-line:#885520; --landmark-icon:#885520 }
 .wcSign { --landmark-area:#ece6f6; --landmark-line:#635382; --landmark-icon:#635382 }
 .workSign { --landmark-area:#e7edf7; --landmark-line:#536689; --landmark-icon:#536689 }
+.luggageSign { --landmark-area:#e7ebf0; --landmark-line:#4c5c6e; --landmark-icon:#4c5c6e }
+.laundrySign { --landmark-area:#f8efd7; --landmark-line:#80601a; --landmark-icon:#80601a }
 [data-theme=dark] .stairSign { --landmark-area:#263b32; --landmark-line:#8abc9f }
 [data-theme=dark] .liftSign { --landmark-area:#373338; --landmark-line:#b8adb2 }
 [data-theme=dark] .cookSign { --landmark-area:#422f22; --landmark-line:#e1ad76 }
 [data-theme=dark] .wcSign { --landmark-area:#372f46; --landmark-line:#baa5de }
 [data-theme=dark] .workSign { --landmark-area:#293447; --landmark-line:#a4b9e3 }
+[data-theme=dark] .luggageSign { --landmark-area:#29333e; --landmark-line:#aebfd1 }
+[data-theme=dark] .laundrySign { --landmark-area:#453824; --landmark-line:#e2bf63 }
 .mapBuildingB .cookSign { --landmark-area:#f8ddd8; --landmark-line:#a63c32; --landmark-icon:#a63c32 }
 .mapBuildingB .workSign { --landmark-area:#dbefe1; --landmark-line:#327048; --landmark-icon:#327048 }
 [data-theme=dark] .mapBuildingB .cookSign { --landmark-area:#452a2a; --landmark-line:#f0a198 }
