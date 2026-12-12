@@ -93,6 +93,7 @@ def expire_profiles(db, now):
 
 
 class ResidentServer(ThreadingHTTPServer):
+    request_queue_size = 64
     next_cleanup = 0
 
     def service_actions(self):
@@ -232,6 +233,32 @@ def setup_agreements(db):
             END""")
 
 
+AGREEMENT_CHOICE_LIMITS = ((6,4,3),(4,4),(4,3),(6,4),(3,3),(3,3),(4,3),(4,2))
+AGREEMENT_TEXT_LIMIT = 500
+
+
+def agreement_proposal(topic, data):
+    if "text" in data:
+        text = data["text"]
+        if "choices" in data or not isinstance(text,str):
+            raise Problem(400,"Проверь свой вариант.")
+        text = text.replace("\r\n","\n").replace("\r","\n").strip()
+        if not text or len(text) > AGREEMENT_TEXT_LIMIT:
+            raise Problem(400,"Напиши свой вариант до 500 символов.")
+        if "\0" in text or any(0xD800 <= ord(char) <= 0xDFFF for char in text):
+            raise Problem(400,"Проверь символы в своём варианте.")
+        return text
+
+    choices = data.get("choices")
+    limits = AGREEMENT_CHOICE_LIMITS[topic]
+    if (not isinstance(choices,list) or len(choices)!=len(limits) or
+            any(type(v)!=int or not 0<=v<n for v,n in zip(choices,limits))):
+        raise Problem(400,"Проверь выбранные варианты.")
+    if (topic,choices[0]) in {(0,5),(1,2),(1,3),(2,3),(3,3)}:
+        return [choices[0]] + [0]*(len(choices)-1)
+    return choices
+
+
 def tester_account(db, user):
     uid, username = user["id"], user.get("username")
     if uid == ADMIN_TELEGRAM_ID:
@@ -281,10 +308,12 @@ def agreement_api(db, data, uid, tester=None):
         total = max(2, total)
     rows = agreement_rows(db, wing, num, area, tester_id)
     action = data.get("action","list")
+    supports_text = data.get("format") == 2
+    legacy_topics = range(4) if scope == "room" else range(4,8)
     if action != "list":
         topic = data.get("topic")
-        limits = [(6,4,3),(4,4),(4,3),(6,4),(3,3),(3,3),(4,3),(4,2)]
-        if type(topic) != int or topic not in (range(4) if scope=="room" else range(4,8)):
+        if (type(topic) != int or not 0 <= topic < len(AGREEMENT_CHOICE_LIMITS) or
+                (not supports_text and topic not in legacy_topics)):
             raise Problem(400,"Неизвестная тема.")
         if total < 2:
             raise Problem(409,"Подожди, пока зарегистрируется сосед.")
@@ -293,13 +322,7 @@ def agreement_api(db, data, uid, tester=None):
         if data.get("revision") != (row["revision"] if row else None):
             raise Problem(409,"Пункт изменился. Открой договорённости ещё раз.")
         if action == "propose":
-            choices = data.get("choices")
-            if (not isinstance(choices,list) or len(choices)!=len(limits[topic]) or
-                    any(type(v)!=int or not 0<=v<n for v,n in zip(choices,limits[topic]))):
-                raise Problem(400,"Проверь выбранные варианты.")
-            if (topic,choices[0]) in {(0,5),(1,2),(1,3),(2,3),(3,3)}:
-                choices = [choices[0]] + [0]*(len(choices)-1)
-            values = json.dumps(choices)
+            values = json.dumps(agreement_proposal(topic,data))
             if not row or values != row["choices"] or (tester_id is not None and not private):
                 prior = row["choices"] if row and len(json.loads(row["votes"]))==total else row["prior"] if row else None
                 if tester_id is not None:
@@ -325,9 +348,13 @@ def agreement_api(db, data, uid, tester=None):
         rows = agreement_rows(db, wing, num, area, tester_id)
     items = {}
     for topic, row in rows.items():
+        if not supports_text and topic not in legacy_topics:
+            continue
         votes = json.loads(row["votes"])
         proposal = json.loads(row["choices"])
         prior = json.loads(row["prior"]) if row["prior"] else None
+        if not supports_text and (isinstance(proposal,str) or isinstance(prior,str)):
+            raise Problem(409,"Переоткрой мини-приложение, чтобы увидеть свой вариант.")
         items[topic] = dict(a=proposal, prior=prior, count=len(votes), mine=uid in votes,
                             revision=row["revision"])
         if "tester_id" in row.keys():
@@ -435,16 +462,19 @@ def api(db, route, data, user):
                 room["occupied"] += 1
                 if len(room["preview"]) < 3:
                     room["preview"].append({k:row[k] for k in ("id","name","photo")})
-        capacities = {}
+        linked_capacities = {}
         for (num,side),room in rooms.items():
             group = tuple(linked_numbers(num)),side
-            capacities.setdefault(group,set()).add(room["capacity"])
-        for (numbers,side),sizes in capacities.items():
-            if len(sizes) == 1:
-                capacity = next(iter(sizes))
-                for num in numbers:
-                    rooms.setdefault((num,side),dict(num=num,side=side,capacity=capacity,occupied=0,preview=[]))
+            linked_capacities.setdefault(group,set()).add(room["capacity"])
+        # A linked room can tell us the capacity of an address on the plan.
+        # It cannot establish that an extra floor exists (e.g. D5).
         for num, side in db.execute("SELECT num,side FROM floor_plan_rooms WHERE wing=?", (wing,)):
+            aliases = (side,) if side else ("a","b")
+            for alias in aliases:
+                sizes = linked_capacities.get((tuple(linked_numbers(num)),alias))
+                if sizes and len(sizes) == 1:
+                    rooms.setdefault((num,alias), dict(num=num,side=alias,capacity=next(iter(sizes)),
+                                                      occupied=0,preview=[]))
             if side == "":
                 aliases = [rooms.pop((num,s)) for s in ("a","b") if (num,s) in rooms]
                 capacities = {r["capacity"] for r in aliases}
@@ -473,7 +503,7 @@ def api(db, route, data, user):
                 raise Problem(400, f"На первом этаже корпуса {wing} есть блоки с 101 по {last}.")
         elif not (2 <= num // 100 <= 5 and 1 <= num % 100 <= 21):
             raise Problem(400, "Выбери этаж со 2 по 5 и блок с 01 по 21, например 305.")
-        if is_single(wing,num) and (wing == "D" or (wing == "A" and num // 100 == 1)):
+        if is_single(wing,num):
             # Keep the existing storage alias if this room already has registrations.
             existing = db.execute("SELECT side FROM rooms WHERE wing=? AND num=? "
                                   "ORDER BY side=? DESC, side LIMIT 1", (wing,num,side)).fetchone()
@@ -564,6 +594,10 @@ def load_assets():
         url = path.replace(".", "."+fingerprint+".")
         page = page.replace('"'+path+'"', '"'+url+'"')
         assets[url] = assets[path]
+    for subset in ("cyrillic", "latin"):
+        filename = f"fonts/onest-{subset}.5-3-2.woff2"
+        assets["/" + filename] = ((root/filename).read_bytes(), "font/woff2")
+    assets["/fonts/OFL.txt"] = ((root/"fonts/OFL.txt").read_bytes(), "text/plain")
     assets["/consent"] = ((root/"consent.html").read_bytes(),"text/html")
     assets["/privacy"] = ((root/"privacy.html").read_bytes(),"text/html")
     assets["/"] = (page.encode(),"text/html")
@@ -571,8 +605,9 @@ def load_assets():
 
 
 ASSETS = load_assets()
-TELEGRAM_SDK = ASSETS["/telegram-web-app.js"][0]
-TELEGRAM_SDK_GZIP = gzip.compress(TELEGRAM_SDK, mtime=0)
+# Both URLs for an asset share the same immutable bytes. Compress once at startup.
+GZIP_ASSETS = {body: gzip.compress(body, mtime=0)
+               for body in {data for data, mime in ASSETS.values() if mime in ("text/javascript", "text/css")}}
 
 
 STARTUP_EVENTS = {
@@ -592,17 +627,18 @@ class Handler(BaseHTTPRequestHandler):
             launch = self.headers.get("X-Launch-Id", "")
             if STARTUP_ID.fullmatch(launch):
                 log_startup(launch, f"state_http_{status}")
-        is_sdk = body is TELEGRAM_SDK
-        use_gzip = is_sdk and "gzip" in self.headers.get("Accept-Encoding", "").lower().replace(" ", "").split(",")
+        compressed = GZIP_ASSETS.get(body) if isinstance(body, bytes) else None
+        use_gzip = compressed is not None and any(
+            coding.strip().lower() == "gzip" for coding in self.headers.get("Accept-Encoding", "").split(","))
         if use_gzip:
-            body = TELEGRAM_SDK_GZIP
+            body = compressed
         if mime == "application/json":
             body = json.dumps(body,ensure_ascii=False).encode()
         self.send_response(status)
-        self.send_header("Content-Type", mime+"; charset=utf-8")
+        self.send_header("Content-Type", mime if mime.startswith("font/") else mime+"; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control",cache)
-        if is_sdk:
+        if compressed is not None:
             self.send_header("Vary","Accept-Encoding")
         if use_gzip:
             self.send_header("Content-Encoding","gzip")

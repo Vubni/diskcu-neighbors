@@ -58,6 +58,48 @@ class AgreementsTest(unittest.TestCase):
         for table in ("agreements","people","resident_privacy"):
             self.assertEqual(self.db.execute("SELECT COUNT(*) FROM "+table).fetchone()[0],0)
 
+    def test_custom_proposals_and_same_topic_in_room_and_block(self):
+        for uid, side in ((1,"a"),(2,"a"),(3,"b")):
+            self.call(uid,"join",consent=server.POLICY_VERSION,**{**self.room,"side":side})
+        room = dict(scope="room",address=["A",305,"a"],format=2)
+        block = dict(room,scope="block")
+        other_room = dict(room,address=["A",305,"b"])
+        topic = 1
+        scheduled = self.call(1,"agreements",**room,action="propose",topic=topic,choices=[0,1])["items"][topic]
+        self.call(2,"agreements",**room,action="confirm",topic=topic,revision=scheduled["revision"])
+
+        text = "Гостей зовём в выходные.\nПредупреждаем до обеда."
+        proposal = self.call(1,"agreements",**room,action="propose",topic=topic,
+                             text=" "+text+" ",revision=scheduled["revision"])["items"][topic]
+        self.assertEqual((proposal["a"],proposal["prior"],proposal["count"]),(text,[0,1],1))
+        shared = self.call(1,"agreements",**block,action="propose",topic=topic,choices=[1,3])["items"][topic]
+        self.assertEqual(shared["a"],[1,3])
+        self.assertEqual(self.call(3,"agreements",**dict(other_room,scope="block"))["items"][topic],shared|{"mine":False})
+        self.assertEqual(self.call(3,"agreements",**other_room)["items"],{})
+        self.assertEqual(self.call(1,"agreements",**room)["total"],2)
+        self.assertEqual(self.call(1,"agreements",**block)["total"],3)
+
+        with self.assertRaisesRegex(server.Problem,"Пункт изменился"):
+            self.call(2,"agreements",**room,action="confirm",topic=topic,revision=shared["revision"])
+        with self.assertRaisesRegex(server.Problem,"Переоткрой"):
+            self.call(2,"agreements",scope="room",address=room["address"])
+        accepted = self.call(2,"agreements",**room,action="confirm",topic=topic,
+                             revision=proposal["revision"])["items"][topic]
+        self.assertEqual((accepted["a"],accepted["prior"],accepted["count"]),(text,None,2))
+        replacement = self.call(1,"agreements",**room,action="propose",topic=topic,
+                                choices=[2,0],revision=accepted["revision"])["items"][topic]
+        self.assertEqual(replacement["prior"],text)
+        self.assertEqual(self.call(1,"agreements",**block)["items"][topic],shared)
+
+    def test_blank_and_oversized_proposals_leave_no_item(self):
+        for uid in (1,2):
+            self.call(uid,"join",consent=server.POLICY_VERSION,**self.room)
+        room = dict(scope="room",address=["A",305,"a"],format=2)
+        for text in (" \n ", "я" * (server.AGREEMENT_TEXT_LIMIT+1)):
+            with self.assertRaisesRegex(server.Problem,"Напиши свой вариант"):
+                self.call(1,"agreements",**room,action="propose",topic=0,text=text)
+        self.assertEqual(self.call(1,"agreements",**room)["items"],{})
+
 
     def test_tester_can_browse_and_save_private_rules_without_joining(self):
         room = dict(self.room, num=302)

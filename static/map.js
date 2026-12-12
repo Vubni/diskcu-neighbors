@@ -546,15 +546,19 @@ const buildingMap = (() => {
   }
   function floorDrawing(blocks) {
     const plan=planData().atlas[floor];
+    // Keep numbers at the same visual scale on the wider B and D drawings.
+    const labelScale=plan.w/1000;
     let tint='', labels='';
     for (const [num, rooms] of blocks) {
-      const active=num===selected.split('.')[0], box=bounds(rooms.flatMap(r=>r.points));
+      const box=bounds(rooms.flatMap(r=>r.points));
       const x=(box.x+box.X)/2, y=(box.y+box.Y)/2;
       tint+=`<g data-paint="${num}">${rooms.map(r=>area(r,'inherit')).join('')}</g>`;
-      labels+=`<g role="button" aria-label="Блок ${num}" aria-pressed="${active}" tabindex="0" data-block="${num}">
+      labels+=`<g role="button" aria-label="Блок ${num}" aria-pressed="false" tabindex="0" data-block="${num}">
         <rect x="${box.x}" y="${box.y}" width="${box.X-box.x}" height="${box.Y-box.y}" fill="transparent"/>
-        <rect class="numberPlate" x="${x-23}" y="${y-13}" width="46" height="26" rx="6"/>
-        <text x="${x}" y="${y+1}">${num}</text></g>`;
+        <g transform="translate(${x} ${y}) scale(${labelScale})">
+          <rect class="numberPlate" x="-35" y="-20" width="70" height="40" rx="7"/>
+          <text y="1">${num}</text>
+        </g></g>`;
     }
     const top=plan.viewTop??0;
     return `<svg class="floorplan traced" viewBox="-4 ${top-4} ${plan.w+8} ${plan.h-top+8}" aria-label="План помещений этажа">${circulation()}${tint}${architecture(plan)}${amenities()}${labels}</svg>`;
@@ -570,13 +574,7 @@ const buildingMap = (() => {
     if(entry==='right') X+=50;
     x=Math.max(0,x-8);y=Math.max(0,y-8);X=Math.min(plan.w,X+8);Y=Math.min(plan.h,Y+8);
     const surface=rooms.map(r=>area(r,r.room===focusedRoom?'var(--map-focused)':'var(--map-occupied)')).join('');
-    const controls=rooms.map(r=>{
-      const [cx,cy]=labelPoint(r), residents=roomPreview(r.room);
-      const size=Math.min(15,(r.X-r.x-4)/Math.max(residents.length,1));
-      const avatars=mapAvatars(residents,cx,cy+6,size);
-      return `<g data-context="${r.room}"><g tabindex="0" role="button" aria-label="Комната ${r.room}" data-room="${r.room}" data-target-room="${r.room}">
-        ${area(r,'transparent')}<text class="roomLabel" x="${cx}" y="${cy-(residents.length?5:0)}">${r.room}</text></g>${avatars}</g>`;
-    }).join('');
+    const controls=rooms.map(r=>roomControls(r,roomPreview(r.room),Math.max((Y-y)/136,(X-x)/224))).join('');
     return `<div class="blockDetail"><div class="detailHeading"><h2>Блок ${block}</h2><button class="mapSheetClose" data-close-sheet aria-label="Закрыть карточку блока">${closeIcon}</button></div>
       <div class="focusPaper"><svg class="focusPlan" viewBox="${x} ${y} ${X-x} ${Y-y}" aria-label="Фрагмент плана блока ${block}"><defs><clipPath id="frame"><rect x="${x}" y="${y}" width="${X-x}" height="${Y-y}"/></clipPath></defs><g clip-path="url(#frame)">${surface}${architecture(plan)}${controls}</g></svg></div>
       <div class="mapRoomLinks">${rooms.map(({room})=>room).sort().map(room=>`<button data-room="${room}" class="${room===focusedRoom?'on':''}">Комната ${room}</button>`).join('')}</div></div>`;
@@ -607,7 +605,8 @@ const buildingMap = (() => {
     ];
     const blocks=footprints.map(([id,address,d,x,y])=>{
       const available=Object.hasOwn(buildings,id);
-      const action=available?`role="button" tabindex="0" data-campus-building="${id}" aria-label="Открыть корпус ${id}, ${address}"`:'';
+      const action=available?`role="button" tabindex="0" data-campus-building="${id}" aria-label="Открыть корпус ${id}, ${address}"`:
+        `role="button" tabindex="0" data-room-list="${id}" aria-label="Комнаты корпуса ${id}, ${address}"`;
       return `<g class="campusBlock ${available?'available':''}" ${action}><title>Корпус ${id} · ${address}</title><path d="${d}"/><text class="campusLetter" x="${x}" y="${y}">${id}</text><text class="campusAddress" x="${x}" y="${y+28}">${address}</text></g>`;
     }).join('');
     const drives='M112 -12 112 607 101 1006 96 1229 M116 68Q170 62 167 105L157 302 M112 303 883 310 984 317 M336 229 331 457 M595 308 605 151 775 154Q798 154 801 126T818 92H1007 M693 310 689 768 M112 655H226 M542 527 749 530 798 609 840 638 M882 312 857 485 799 609 740 716 720 755Q709 769 688 769L542 766 M750 529 754 393Q754 371 777 365H872 M335 852 331 1006 M100 1007 656 1001 M270 1005 268 1093 M374 1005V1069L366 1090 336 1101 M332 1005V1101';
@@ -623,7 +622,7 @@ const buildingMap = (() => {
     }).join('');
     const streetLines='M1040 -30 950 408Q936 488 900 556L553 1253 508 1342M37 1251H1080';
     return `<div class="campusBoard">
-      <div class="campusHead"><strong>Территория Диска</strong><span>Планы корпусов A, B и D</span></div>
+      <div class="campusHead"><strong>Территория Диска</strong><span>A, B, D — планы этажей · C, E — списки комнат</span></div>
       <svg class="campusMap" viewBox="50 0 1010 1320" role="group" aria-label="Корпуса, парк и дорожки общежития">
         <defs><path id="campusDrives" d="${drives} ${ring}"/><path id="campusStreet" d="M653 1025 903 539Q929 482 949 393L1027 -28"/><clipPath id="campus-shop-clip"><rect width="32" height="32" rx="6"/></clipPath>${shopSymbols}</defs>
         <rect x="50" width="1010" height="1320" fill="var(--campus-ground)"/>
@@ -645,11 +644,16 @@ const buildingMap = (() => {
   }
   function plan(){
     const blocks=floorBlocks();
-    const heading=floor===-1?'Подвал · этаж −1':'Этаж '+floor;
-    const caption=blocks.size?'Выберите блок':floor===-1?'На плане нет номеров комнат':'Без жилых комнат';
-    return `<div class="board newPlan"><div class="mapBoardHead"><strong>${heading}</strong><span>${caption}</span></div>
+    const numbers=[...blocks.keys()].sort();
+    const picker=blocks.size?`<details class="blockPicker">
+      <summary>Блоки этажа<span>${numbers.length}</span></summary>
+      <div>${numbers.map(num=>`<button data-pick="${num}" aria-pressed="false" aria-label="Блок ${num}">${num}</button>`).join('')}</div>
+    </details>`:'';
+    return `<div class="board newPlan">
+      <div class="mapBoardHead"><strong>${floor===-1?'Подвал · этаж −1':'Корпус '+building+' · '+floor+' этаж'}</strong>
+      <span>${blocks.size?'Выбери блок':'Без жилых комнат'}</span></div>
       <div class="scroll"><div>${floorDrawing(blocks)}</div></div>
-      ${legend()}<div class="planTools">${blocks.size?'<span><i></i> Выбранный блок</span>':''}<div class="mapZoom"><button class="zoom" data-zoom="out" aria-label="Уменьшить карту">−</button><button class="zoom" data-zoom="in" aria-label="Увеличить план">+</button></div></div>
+      ${legend()}${picker}
       ${building==='B' && floor===1?`<div class="mapFeedback"><p>Расположение коворкинга и других помещений на первом этаже уточняется.</p>
         <a class="mapFeedbackLink" href="https://t.me/egor_vubni" target="_blank" rel="noopener" data-map-feedback>Уточнить карту в Telegram</a></div>`:''}</div>`;
   }
@@ -663,6 +667,19 @@ const buildingMap = (() => {
     });
     hits.sort((a,b)=>a-b);
     return [(hits[0]+hits.at(-1))/2,y];
+  }
+  function roomControls(r,residents,scale,rotated=false){
+    const [cx,cy]=labelPoint(r);
+    const width=rotated?r.Y-r.y:r.X-r.x;
+    const height=rotated?r.X-r.x:r.Y-r.y;
+    // Fit the text and the row of avatars independently, keeping the full room tappable.
+    const textScale=Math.min(scale,(width-3)/31,height/(residents.length?29:14));
+    const size=Math.min(15*textScale,(width-4)/Math.max(1,residents.length)-1);
+    const transform=`translate(${cx} ${cy}) rotate(${rotated?-90:0})`;
+    return `<g data-context="${r.room}"><g tabindex="0" role="button" aria-label="Комната ${r.room}" data-room="${r.room}" data-target-room="${r.room}">
+      ${area(r,'transparent')}<g transform="${transform} scale(${textScale})">
+        <text class="roomLabel" y="${residents.length?-6:0}">${r.room}</text></g></g>
+      <g transform="${transform}">${mapAvatars(residents,0,8*textScale,size)}</g></g>`;
   }
   function corridor(){
     const plan=planData().atlas[floor], isB=building==='B', isD=building==='D';
@@ -679,11 +696,9 @@ const buildingMap = (() => {
     for(const rooms of floorBlocks().values()){
       if(!zones.includes(rooms[0].room))continue;
       for(const r of rooms){
-        const residents=roomPreview(r.room),[cx,cy]=labelPoint(r);
+        const residents=roomPreview(r.room);
         paint+=`<g data-room-paint="${r.room}" data-occupied="${Boolean(residents.length)}">${area(r,'inherit')}</g>`;
-        labels+=`<g data-context="${r.room}"><g tabindex="0" role="button" aria-label="Комната ${r.room}" data-room="${r.room}" data-target-room="${r.room}">${area(r,'transparent')}
-          <g transform="translate(${cx} ${cy}) rotate(${central?-90:0})"><text class="aisleLabel" y="${residents.length?-6:0}">${r.room}</text></g></g>
-          <g transform="translate(${cx} ${cy+0}) rotate(${central?-90:0})">${mapAvatars(residents,0,9,15)}</g></g>`;
+        labels+=roomControls(r,residents,vw/243,central);
       }
     }
     const segments=isD?[
@@ -733,7 +748,7 @@ const buildingMap = (() => {
   const query=$('mapQuery');
   const searchError=$('mapSearchError');
   const ownRoomButton=$('mapOwnRoom');
-  let building='A',floor=5,zone=0,selected='501.b',current=0,zoomLevel=0;
+  let building='A',floor=5,zone=0,selected='',current=0,zoomLevel=0;
   const campusButton=document.createElement('button');
   campusButton.type='button';
   campusButton.className='mapCampusBack';
@@ -743,7 +758,9 @@ const buildingMap = (() => {
   buildingTabs.setAttribute('aria-label','Территория и корпуса');
   buildingTabs.prepend(campusButton);
   let focusedRoom=null, sheetOpen=false;
-  let initialized=false, roomIndex=new Map(), requestVersion=0, residentVersion=0;
+  let roomIndex=new Map(), requestVersion=0, residentVersion=0;
+  let planOffset=0;
+  let residentRequest=null, displayedRooms=null;
   const escapeMapText=value=>String(value).replace(/[&<>"']/g,char=>({
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
   })[char]);
@@ -759,7 +776,7 @@ const buildingMap = (() => {
   function mapAvatars(residents,x,y,size) {
     return residents.map((p,i)=>{
       const cx=x+(i-(residents.length-1)/2)*(size+1);
-      const initials=p.name.trim().split(/\s+/).slice(0,2).map(word=>Array.from(word)[0]).join('');
+      const initials=initialsOf(p.name);
       const photo=typeof p.photo==='string' && p.photo.startsWith('https://')?p.photo:'';
       const radius=size/2;
       const url=escapeMapText(photo);
@@ -771,26 +788,69 @@ const buildingMap = (() => {
       </g>`;
     }).join('');
   }
+  const scales=[100,175,275];
+  // Keep the last few static plans, never the corridor or cards with personal data.
+  const plans=new Map();
+  function showPlan(key){
+    let node=plans.get(key);
+    if(!node){
+      const wrapper=document.createElement('div');
+      wrapper.innerHTML=plan();
+      node=wrapper.firstElementChild;
+    }
+    plans.delete(key);
+    plans.set(key,node);
+    if(plans.size>4)plans.delete(plans.keys().next().value);
+    const picker=node.querySelector('.blockPicker');
+    if(picker)picker.open=false;
+    stage.replaceChildren(node);
+  }
   let stageKey='',sheetKey='',occupancyVersion=0;
   function render() {
     const campus=current===2;
     const key=campus?'campus':current===0?`plan/${building}/${floor}`:
       `corridor/${building}/${floor}/${zone}/${occupancyVersion}`;
-    if(key!==stageKey){
-      stage.innerHTML=campus?campusPlan():current===0?plan():corridor();
+    const changed=key!==stageKey;
+    if(changed){
+      if(current===0)showPlan(key);
+      else stage.innerHTML=campus?campusPlan():corridor();
       stageKey=key;
     }
     if(current===0){
       const block=selected.split('.')[0];
-      for(const label of stage.querySelectorAll('[data-block]')){
-        label.setAttribute('aria-pressed',String(label.dataset.block===block));
+      const board=stage.firstElementChild;
+      if(board.dataset.selection!==block){
+        const previous=board.dataset.selection;
+        if(previous){
+          board.querySelector('[data-block="'+previous+'"]')?.setAttribute('aria-pressed','false');
+          board.querySelector('[data-pick="'+previous+'"]')?.setAttribute('aria-pressed','false');
+          board.querySelector('[data-paint="'+previous+'"]')?.removeAttribute('fill');
+        }
+        if(block){
+          board.querySelector('[data-block="'+block+'"]')?.setAttribute('aria-pressed','true');
+          board.querySelector('[data-pick="'+block+'"]')?.setAttribute('aria-pressed','true');
+          board.querySelector('[data-paint="'+block+'"]')?.setAttribute('fill','var(--map-selected)');
+        }
+        if(board.querySelector('.blockPicker')){
+          board.querySelector('.mapBoardHead span').textContent=block?'Блок '+block:'Выбери блок';
+        }
+        board.dataset.selection=block;
       }
-      for(const paint of stage.querySelectorAll('[data-paint]')){
-        paint.setAttribute('fill',paint.dataset.paint===block?'var(--map-selected)':'var(--map-room)');
+      const scale=scales[zoomLevel]+'%';
+      if(board.dataset.scale!==scale){
+        board.dataset.scale=scale;
+        board.querySelector('.scroll > div').style.width=scale;
       }
-      stage.querySelector('.scroll > div').style.width=[100,175,275][zoomLevel]+'%';
-      stage.querySelector('[data-zoom=in]').disabled=zoomLevel===2;
-      stage.querySelector('[data-zoom=out]').setAttribute('aria-label',zoomLevel?'Уменьшить план':'Уменьшить до территории');
+      const zoom=$('mapZoom');
+      if(zoom.dataset.scale!==scale){
+        zoom.dataset.scale=scale;
+        zoom.querySelector('[data-zoom=in]').disabled=zoomLevel===scales.length-1;
+        zoom.querySelector('[data-zoom=out]').disabled=!zoomLevel;
+        const reset=zoom.querySelector('[data-zoom=reset]');
+        reset.textContent=scale;
+        reset.disabled=!zoomLevel;
+      }
+      if(changed)board.querySelector('.scroll').scrollLeft=planOffset;
     }
     if(current===1){
       for(const shape of stage.querySelectorAll('[data-room-paint]')){
@@ -802,8 +862,9 @@ const buildingMap = (() => {
     }
     $('map').classList.toggle('campusView',campus);
     $('map').classList.toggle('mapBuildingB',building==='B');
+    $('mapZoom').hidden=current!==0;
     viewTabs.hidden=!planData().layouts[floor];
-    $('map').querySelector('.mapHeading h2').textContent=campus?'Карта территории':'Карта этажа';
+    $('map').querySelector('.mapHeading h2').textContent=campus?'Территория':'Карта этажа';
     campusButton.classList.toggle('on',campus);
     campusButton.setAttribute('aria-pressed',String(campus));
     sheet.hidden=!sheetOpen;
@@ -822,10 +883,11 @@ const buildingMap = (() => {
     }
   }
   function currentSection() {
+    if(!selected)return zone;
     return Math.max(0,planData().layouts[floor].findIndex(section=>section.flat().includes(selected)));
   }
-  function findRoom(block,side) {
-    const rooms=planData().atlas[Math.floor(Number(block)/100)]?.rooms;
+  function findRoom(block,side,wing=building) {
+    const rooms=buildings[wing]?.atlas[Math.floor(Number(block)/100)]?.rooms;
     if(!rooms)return null;
     const exact=side?block+'.'+side:block;
     if(Object.hasOwn(rooms,exact))return exact;
@@ -835,19 +897,25 @@ const buildingMap = (() => {
   }
   function ownRoom() {
     const me=state.me;
-    return me?.wing===building?findRoom(String(me.num),me.side):null;
+    return me?findRoom(String(me.num),me.side,me.wing):null;
   }
   function selectRoom(room,highlight=false) {
     const next=Number(room[0]);
-    if(floor!==next)zoomLevel=0;
+    if(floor!==next){zoomLevel=0;planOffset=0;}
     floor=next;
     selected=room;
     focusedRoom=highlight?room:null;
     zone=currentSection();
   }
+  function clearSelection(){
+    selected='';
+    focusedRoom=null;
+    sheetOpen=false;
+  }
   function centerRoom() {
     if(current===0){
       const block=stage.querySelector('[data-block="'+selected.split('.')[0]+'"]');
+      if(!block)return;
       const scroller=stage.querySelector('.scroll');
       const blockBox=block.getBoundingClientRect(), scrollBox=scroller.getBoundingClientRect();
       scroller.scrollLeft+=blockBox.left-scrollBox.left-(scrollBox.width-blockBox.width)/2;
@@ -860,8 +928,12 @@ const buildingMap = (() => {
     sheetOpen=true;
     render();
     centerRoom();
-    sheet.scrollIntoView({block:'nearest'});
-    if(!pointerNavigation)sheet.querySelector("[data-close-sheet]").focus({preventScroll:true});
+    if(current===0){
+      sheet.scrollIntoView({block:'nearest'});
+      if(!pointerNavigation)sheet.querySelector("[data-close-sheet]").focus({preventScroll:true});
+    }else if(!pointerNavigation){
+      stage.querySelector('[data-target-room="'+selected+'"]')?.focus({preventScroll:true});
+    }
   }
   function showSearchError(message='') {
     searchError.textContent=message;
@@ -870,55 +942,104 @@ const buildingMap = (() => {
   }
   search.addEventListener('submit',event=>{
     event.preventDefault();
-    const match=query.value.trim().toLowerCase().match(/^([1-5][0-9]{2})(?:\s*[-.]?\s*([abаб]))?$/u);
-    const side=match?.[2]?.replace('а','a').replace('б','b');
-    const room=match&&findRoom(match[1],side);
+    const match=query.value.trim().toLowerCase().match(/^(?:([abdабвд])\s*[·.-]?\s*)?([1-5][0-9]{2})(?:\s*[-.]?\s*([abаб]))?$/u);
+    if(!match)return showSearchError('Введи номер блока или комнаты, например 302, 302а или B 302б.');
+    const wing=({а:'A',б:'B',в:'B',д:'D'})[match[1]]||match[1]?.toUpperCase()||building;
+    const side=match[3]?.replace('а','a').replace('б','b');
+    const room=findRoom(match[2],side,wing);
     if(!room){
-      showSearchError('Такой комнаты нет на карте корпуса '+building+'.');
+      showSearchError('В корпусе '+wing+' такой комнаты на плане нет. Проверь корпус и номер.');
       return;
     }
     showSearchError();
     query.blur();
-    goToRoom(room,Boolean(side));
+    locate(wing,room,Boolean(side));
   });
   query.addEventListener('input',()=>showSearchError());
   ownRoomButton.onclick=()=>{
     const room=ownRoom();
-    if(room)goToRoom(room,true);
+    if(room){
+      query.value='';
+      showSearchError();
+      locate(state.me.wing,room,true);
+    }
   };
+  function locate(wing,room,highlight){
+    const changed=wing!==building, fromCampus=current===2;
+    if(current===2)current=0;
+    if(changed)setBuilding(wing);
+    goToRoom(room,highlight);
+    if(changed || fromCampus)loadResidents();
+  }
   function setBuilding(next) {
     building=next;
     const available=planData().atlas;
     const defaultFloor=Math.max(...Object.keys(available).map(Number));
-    const own=ownRoom();
-    selectRoom(own||Object.keys(available[defaultFloor].rooms)[0],Boolean(own));
+    // The address sets the initial floor only. Highlighting requires an explicit action.
+    floor=state.me?.wing===building && ownRoom()?Math.floor(state.me.num/100):defaultFloor;
+    zone=0;
+    if(!planData().layouts[floor])current=0;
     zoomLevel=0;
-    sheetOpen=false;
+    planOffset=0;
+    clearSelection();
+    const picker=stage.querySelector('.blockPicker');
+    if(picker)picker.open=false;
     roomIndex=new Map();
+    displayedRooms=null;
+    occupancyVersion++;
     query.value='';
     showSearchError();
   }
-  async function open() {
-    if(!initialized){
-      if(buildings[state.me?.wing])setBuilding(state.me.wing);
-      initialized=true;
-    }
+  function open(target) {
+    const wing=target?.wing||state.me.wing;
+    current=buildings[wing]?0:2;
+    setBuilding(buildings[wing]?wing:'A');
     ownRoomButton.hidden=!ownRoom();
-    render();
+    if(target){
+      goToRoom(findRoom(String(target.num),target.side),true);
+    }else render();
+    refresh();
+  }
+  function refresh(){
+    if(current!==2)return loadResidents();
+  }
+  function leave(){
+    requestVersion++;
+    mapStatus.textContent='';
+    residentRequest?.abort();
+    if(dialog.open)dialog.close();
+  }
+  async function loadResidents(){
     const request=++requestVersion;
-    mapStatus.textContent='Загружаем жильцов…';
+    mapStatus.textContent='';
+    mapStatus.classList.remove('loading');
     retry.hidden=true;
+    const timer=setTimeout(()=>{
+      if(request===requestVersion){
+        mapStatus.classList.add('loading');
+        mapStatus.textContent='Загружаем жильцов…';
+      }
+    },300);
     try{
-      const {rooms}=await api('browse',{wing:building});
+      const rooms=await browseBuilding(building);
       if(request!==requestVersion)return;
+      mapStatus.textContent='';
+      if(rooms===displayedRooms)return;
+      displayedRooms=rooms;
       roomIndex=new Map(rooms.map(room=>[room.num+room.side,room]));
       occupancyVersion++;
-      mapStatus.textContent='';
-      render();
+      if(current===1 || sheetOpen)render();
     }catch(error){
       if(request!==requestVersion)return;
-      mapStatus.textContent=error.message;
+      displayedRooms=null;
+      roomIndex.clear();
+      occupancyVersion++;
+      render();
+      mapStatus.textContent='Не удалось загрузить жильцов. '+error.message;
       retry.hidden=false;
+    }finally{
+      clearTimeout(timer);
+      if(request===requestVersion)mapStatus.classList.remove('loading');
     }
   }
   function showDialog(title,description) {
@@ -933,28 +1054,38 @@ const buildingMap = (() => {
     if(!dialog.open)dialog.showModal();
   }
   async function openResidents(room,id) {
+    residentRequest?.abort();
+    residentRequest=new AbortController();
     const request=++residentVersion;
     const [num,side='']=room.split('.');
     showDialog('Комната '+room,'Загрузка…');
     try{
-      const {people:residents}=await api('residents',{wing:building,num:Number(num),side});
+      const {people:residents}=await api('residents',{wing:building,num:Number(num),side},residentRequest.signal);
       if(request!==residentVersion||!dialog.open)return;
       const resident=id===undefined?null:residents.find(p=>String(p.id)===id);
-      showDialog(resident?.name||'Комната '+room,
-        resident?'Корпус '+building+' · '+floor+' этаж · '+room:residents.length?'':'Здесь пока никто не зарегистрировался.');
-      if(resident)person(resident,dialogBody,'Открыть в Telegram');
+      showDialog('Комната '+room,
+        resident?'Корпус '+building+' · '+floor+' этаж':residents.length?'':'Здесь пока никто не зарегистрировался.');
+      if(resident)person(resident,dialogBody);
       else residents.forEach(p=>person(p,dialogBody));
     }catch(error){
-      if(request===residentVersion&&dialog.open)showDialog('Комната '+room,error.message);
+      if(request!==residentVersion||!dialog.open)return;
+      showDialog('Комната '+room,error.message);
+      const again=document.createElement('button');
+      again.className='link';
+      again.textContent='Повторить загрузку';
+      again.onclick=()=>openResidents(room,id);
+      dialogBody.append(again);
     }
   }
-  dialog.addEventListener('close',()=>{if(!dialog.open)residentVersion++});
+  dialog.addEventListener('close',()=>{
+    if(!dialog.open){residentVersion++;residentRequest?.abort();}
+  });
   dialog.addEventListener('click',event=>{
     if(event.target!==dialog)return;
     const box=dialog.getBoundingClientRect();
     if(event.clientX<box.left||event.clientX>box.right||event.clientY<box.top||event.clientY>box.bottom)dialog.close();
   });
-  retry.onclick=open;
+  retry.onclick=loadResidents;
   $('map').addEventListener('click',event=>{
     const feedback=event.target.closest('[data-map-feedback]');
     if(feedback && typeof tg?.openTelegramLink==='function'){
@@ -965,8 +1096,9 @@ const buildingMap = (() => {
     const button=event.target.closest('button,[role=button]');
     if(!button || button===retry || button===ownRoomButton)return;
     const data=button.dataset;
-    if(data.territory!==undefined || (data.zoom==='out' && zoomLevel===0)){
-      sheetOpen=false;
+    if(data.territory!==undefined){
+      clearSelection();
+      query.value='';
       current=2;
       showSearchError();
       render();
@@ -977,20 +1109,23 @@ const buildingMap = (() => {
     if(data.zoom){
       const scroller=stage.querySelector('.scroll');
       const center=(scroller.scrollLeft+scroller.clientWidth/2)/scroller.scrollWidth;
-      zoomLevel=Math.max(0,Math.min(2,zoomLevel+(data.zoom==='in'?1:-1)));
+      const zoomToSelection=data.zoom==='in' && stage.querySelector('[data-block][aria-pressed=true]');
+      zoomLevel=data.zoom==='reset'?0:zoomLevel+(data.zoom==='in'?1:-1);
       render();
-      scroller.scrollLeft=center*scroller.scrollWidth-scroller.clientWidth/2;
+      if(zoomToSelection)zoomToSelection.scrollIntoView({block:'center',inline:'center'});
+      else scroller.scrollLeft=center*scroller.scrollWidth-scroller.clientWidth/2;
       return;
     }
     if(data.closeSheet!==undefined){
-      sheetOpen=false;
-      sheet.hidden=true;
       const trigger=current===0?stage.querySelector('[data-block="'+selected.split('.')[0]+'"]'):
         stage.querySelector('[data-room="'+selected+'"]');
+      clearSelection();
+      render();
       trigger?.focus({preventScroll:true});
       return;
     }
-    if(data.block)return goToRoom(floorBlocks().get(data.block)[0].room,false);
+    if(data.pick)button.closest('details').open=false;
+    if(data.block||data.pick)return goToRoom(floorBlocks().get(data.block||data.pick)[0].room,false);
     if(data.room){
       if(current===1 && stage.contains(button)){
         selectRoom(data.room,true);
@@ -1020,42 +1155,47 @@ const buildingMap = (() => {
       return showDialog(title,'Корпус '+building+' · '+(floor===-1?'−1 этаж':floor+' этаж')+location);
     }
 
+    if(data.roomList)return showPage('explore',{wing:data.roomList});
     const nextBuilding=data.building||data.campusBuilding;
     if(nextBuilding){
       if(current===2){
         current=0;
         zoomLevel=0;
+        planOffset=0;
         if(nextBuilding===building){
           render();
+          refresh();
           campusButton.focus({preventScroll:true});
           return;
         }
       }else if(nextBuilding===building)return;
       setBuilding(nextBuilding);
-      return open();
+      render();
+      return refresh();
     }
     if(data.floor!==undefined){
       const next=Number(data.floor);
       if(next===floor)return;
       const {atlas,layouts}=planData();
-      const footprint=atlas[Number(selected[0])]?.rooms[selected];
-      const sameRoom=Object.keys(atlas[next].rooms).find(room=>atlas[next].rooms[room]===footprint);
-      const scroller=stage.querySelector('.scroll');
-      const offset=scroller?.scrollLeft??0;
+      const footprint=atlas[floor].rooms[selected];
+      const sameRoom=footprint && Object.keys(atlas[next].rooms).find(room=>atlas[next].rooms[room]===footprint);
+      if(current===0)planOffset=stage.querySelector('.scroll').scrollLeft;
       floor=next;
-      if(layouts[next])selected=sameRoom??layouts[next][zone].flat()[0]??Object.keys(atlas[next].rooms)[0]??selected;
-      else current=0;
-      focusedRoom=null;
-      sheetOpen=false;
+      clearSelection();
+      if(sameRoom)selected=sameRoom;
+      if(!layouts[next])current=0;
+      query.value='';
+      showSearchError();
       render();
-      if(scroller)stage.querySelector('.scroll').scrollLeft=offset;
       return;
     }else if(data.mapView!==undefined){
+      if(current===Number(data.mapView))return;
+      if(current===0)planOffset=stage.querySelector('.scroll').scrollLeft;
       current=Number(data.mapView);
       if(current===1)zone=currentSection();
     }else if(data.zone!==undefined){
       zone=Number(data.zone);
-      sheetOpen=false;
+      clearSelection();
     }else return;
     render();
     if(data.mapView!==undefined && sheetOpen)centerRoom();
@@ -1083,6 +1223,9 @@ const buildingMap = (() => {
   function isSingleRoom(wing,num){
     return Object.hasOwn(buildings[wing]?.atlas[Math.floor(Number(num)/100)]?.rooms??{},num);
   }
-  return {open,catalog,isSingleRoom};
+  function hasRoom({wing,num,side}){
+    return Boolean(findRoom(String(num),side,wing));
+  }
+  return {open,refresh,leave,hasRoom,catalog,isSingleRoom};
 
 })();

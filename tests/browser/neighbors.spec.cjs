@@ -29,7 +29,12 @@ async function start(page, user) {
         contentType: "application/javascript",
         body: `window.Telegram = { WebApp: {
           initData: ${JSON.stringify(initData)}, colorScheme: "dark",
-          ready() {}, expand() {}, onEvent() {}, openTelegramLink() {},
+          ready() {}, expand() {}, onEvent() {}, openTelegramLink(url) { window.openedContact = url; },
+          isVersionAtLeast(version) { return version === '6.1'; },
+          BackButton: {
+            show() { window.backVisible = true; }, hide() { window.backVisible = false; },
+            onClick(callback) { window.telegramBack = callback; }
+          },
         } };`,
       });
     }
@@ -39,9 +44,9 @@ async function start(page, user) {
   return errors;
 }
 
-async function join(request, user, block) {
+async function join(request, user, block, wing = "A", side = "a") {
   const response = await request.post("/api/join", {
-    data: { wing: "A", num: block, side: "a", capacity: 3, consent: "2026-12-11" },
+    data: { wing, num: block, side, capacity: 3, consent: "2026-12-11" },
     headers: { Authorization: "tma " + signedInitData(user) },
   });
   await expect(response).toBeOK();
@@ -210,5 +215,443 @@ test("opens both lower floors of building A with their room and facility labels"
   await page.getByRole("searchbox", { name: "Номер комнаты или блока" }).fill("109б");
   await page.getByRole("button", { name: "Найти", exact: true }).click();
   await expect(page.locator(".mapRoomLinks button[data-room='109.b']")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("keeps plan position, searches across buildings and returns home", async ({ page }) => {
+  const errors = await start(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.click('[data-page="map"]');
+  await expect(page.locator('[data-block][aria-pressed=true]')).toHaveCount(0);
+  await page.click('#mapOwnRoom');
+  await page.click('[data-zoom="in"]');
+  await expect(page.locator('[data-block="302"]')).toBeInViewport({ ratio: 0.9 });
+  await page.click('[data-close-sheet]');
+  await page.locator(".scroll").evaluate(el => { el.scrollLeft = 100; });
+  await page.click('[data-map-view="1"]');
+  await page.click('[data-map-view="0"]');
+  expect(await page.locator(".scroll").evaluate(el => el.scrollLeft)).toBeCloseTo(100, 0);
+  for (const level of [4, 5, 3]) {
+    await page.click('[data-floor="' + level + '"]');
+    await expect(page.locator('[data-zoom="reset"]')).toHaveText("175%");
+    expect(await page.locator(".scroll").evaluate(el => el.scrollLeft)).toBeCloseTo(100, 0);
+  }
+  await page.click('[data-zoom="reset"]');
+  await expect(page.locator('[data-zoom="out"]')).toBeDisabled();
+  await page.fill("#mapQuery", "Д · 206.б");
+  await page.click(".mapFind");
+  await expect(page.locator('[data-building="D"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".mapRoomLinks .on")).toHaveText("Комната 206.b");
+  await page.click("[data-territory]");
+  await page.click("#mapOwnRoom");
+  await expect(page.locator(".mapRoomLinks .on")).toHaveText("Комната 302.a");
+  await expect(page.locator('[data-building="A"]')).toHaveAttribute("aria-pressed", "true");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test("shares a pending building request, retries failed reads and links a directory room to the plan", async ({ page, request }, info) => {
+  const user = { id: 7501 + projectOffset(info), first_name: "Жилец" };
+  await join(request, user, 311);
+  const errors = await start(page, user);
+  let count = 0, release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route("**/api/browse", async route => {
+    if (++count === 1) {
+      await gate;
+      return route.fulfill({ status: 502, body: "Temporary failure" });
+    }
+    await route.continue();
+  });
+  await page.click('[data-page="map"]');
+  await expect(page.locator(".floorplan")).toBeVisible();
+  await page.click('[data-page="explore"]');
+  release();
+  await expect(page.locator("#retryBrowse")).toBeVisible();
+  expect(count).toBe(1);
+  await page.click("#retryBrowse");
+  await page.check("#occupiedOnly");
+  await expect(page.locator("#roomList .roomCard").filter({ hasText: "311b" })).toHaveCount(0);
+  await page.locator("#roomList .roomCard").filter({ hasText: "311a" }).click();
+  await page.click("#roomOnMap");
+  await expect(page.locator(".mapRoomLinks .on")).toHaveText("Комната 311.a");
+  await page.route("**/api/residents", route => route.abort(), { times: 1 });
+  await page.click(".mapRoomLinks .on");
+  await page.locator("#mapDialogBody button").click();
+  await expect(page.locator("#mapDialogBody")).toContainText(user.first_name);
+  expect(count).toBe(2);
+  expect(errors).toEqual([]);
+});
+
+test("handles a first visit with the bundled Telegram SDK, then a move to a room without letters", async ({ page }, info) => {
+  const id = 7601 + projectOffset(info);
+  const errors = [];
+  page.on("pageerror", e => errors.push(e.message));
+  await page.addInitScript(() => { window.TelegramWebviewProxy = { postEvent() {} }; });
+  const params = new URLSearchParams({
+    tgWebAppPlatform: "ios", tgWebAppVersion: "8.0",
+    tgWebAppData: signedInitData({ id, first_name: "Новосёл" }),
+  });
+  await page.goto("/#" + params);
+  await page.fill("#num", "407.б");
+  await expect(page.locator("#addressHint")).toContainText("407b");
+  await page.check("#privacyConsent");
+  await page.click("#submit");
+  await page.locator("#capacity:visible, #myRoom:visible").first().waitFor();
+  if (await page.locator("#capacity").isVisible()) {
+    await page.fill("#capacity","3");
+    await page.click("#submit");
+  }
+  await expect(page.locator("#myRoom")).toHaveText("407b");
+  await page.click("#seeNeighbors");
+  await page.click('[data-page="map"]');
+  await expect(page.locator('[data-floor="4"]')).toHaveAttribute("aria-pressed","true");
+  await page.click('[data-page="profile"]');
+  await page.click("#edit");
+  await page.fill("#num", "303");
+  await expect(page.locator("#sides")).toBeHidden();
+  await page.click("#submit");
+  await page.locator("#capacity:visible, #myRoom:visible").first().waitFor();
+  if (await page.locator("#capacity").isVisible()) {
+    await page.fill("#capacity","2");
+    await page.click("#submit");
+  }
+  await expect(page.locator("#myRoom")).toHaveText("303");
+  await page.click('[data-page="map"]');
+  await page.click("#mapOwnRoom");
+  await expect(page.locator(".mapRoomLinks button")).toHaveText(["Комната 303"]);
+  await page.click(".mapRoomLinks button");
+  const back = () => page.evaluate(() => window.Telegram.WebView.receiveEvent("back_button_pressed"));
+  await back();
+  await expect(page.locator("#mapDialog")).toBeHidden();
+  await back();
+  await expect(page.locator("#mapBlockSheet")).toBeHidden();
+  await back();
+  await expect(page.locator("#directory")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("rapid floor changes and a delayed response cannot replace the last building", async ({ page, request }, info) => {
+  const user = { id: 7701 + projectOffset(info), first_name: "Тест карты" };
+  await join(request, user, 312);
+  const errors = await start(page, user);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route("**/api/browse", async route => {
+    if (route.request().postDataJSON().wing !== "B") return route.continue();
+    await gate;
+    await route.fulfill({ json: { rooms: [] } });
+  });
+  await page.click('[data-page="map"]');
+  const pending = page.waitForRequest(r => r.url().endsWith("/api/browse") && r.postDataJSON().wing === "B");
+  await page.click('[data-building="B"]');
+  await pending;
+  const top = await page.locator(".floorplan").evaluate(node => node.getBoundingClientRect().top);
+  await expect(page.locator("#mapStatus")).toContainText("Загружаем");
+  expect(await page.locator(".floorplan").evaluate(node => node.getBoundingClientRect().top)).toBeCloseTo(top, 0);
+  await page.click('[data-building="D"]');
+  await page.click("#mapOwnRoom");
+  release();
+  await expect(page.locator("#mapBlockSheet .mapAvatar").first()).toBeVisible();
+  for (const width of [320, 390, 900]) {
+    await page.setViewportSize({ width, height: 760 });
+    const checkedFloors = await page.evaluate(() => {
+      let count = 0;
+      for (const building of document.querySelectorAll("[data-building]")) {
+        building.click();
+        for (const floor of document.querySelectorAll("[data-floor]:not([hidden])")) {
+          floor.click();
+          if (!document.querySelector("#mapStage .floorplan") ||
+              floor.getAttribute("aria-pressed") !== "true" || document.documentElement.scrollWidth > innerWidth) {
+            throw Error("Invalid plan for " + building.dataset.building + floor.dataset.floor);
+          }
+          if (!document.querySelector("#mapViews").hidden) {
+            document.querySelector('[data-map-view="1"]').click();
+            for (const zone of [0, 1, 2]) {
+              document.querySelector('.zones [data-zone="' + zone + '"]').click();
+              if (!document.querySelector("svg.aisle") || document.documentElement.scrollWidth > innerWidth) {
+                throw Error("Invalid corridor");
+              }
+            }
+            document.querySelector('[data-map-view="0"]').click();
+          }
+          count++;
+        }
+      }
+      return count;
+    });
+    expect(checkedFloors).toBe(15);
+  }
+  expect(errors).toEqual([]);
+});
+
+test("starts with a clean floor and clears selections even when a plan is reused", async ({ page, request }, info) => {
+  const user = { id: 7901 + projectOffset(info), first_name: "Жилец" };
+  await join(request, user, 318);
+  const errors = await start(page, user);
+  const clean = async () => {
+    await expect(page.locator(".floorplan")).toBeVisible();
+    await expect(page.locator(".floorplan [data-block][aria-pressed=true], .floorplan [data-paint][fill]")).toHaveCount(0);
+    await expect(page.locator(".blockPicker [aria-pressed=true]")).toHaveCount(0);
+    await expect(page.locator(".mapBoardHead span")).toHaveText("Выбери блок");
+    await expect(page.locator("#mapBlockSheet")).toBeHidden();
+    await expect(page.locator("#mapQuery")).toHaveValue("");
+    await expect(page.locator('[data-zoom="reset"]')).toHaveText("100%");
+  };
+  await page.click('[data-page="map"]');
+  await clean();
+  await expect(page.locator('[data-floor="3"]')).toHaveAttribute("aria-pressed","true");
+  for (const wing of ["B", "D", "A"]) {
+    await page.click('[data-building="' + wing + '"]');
+    await clean();
+    await page.click('[data-floor="2"]');
+    await clean();
+  }
+  await page.click('[data-floor="3"]');
+  await page.click(".blockPicker summary");
+  await page.click('[data-pick="318"]');
+  await expect(page.locator('[data-pick="318"]')).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".mapBoardHead span")).toHaveText("Блок 318");
+  await expect(page.locator('[data-block="318"]')).toHaveAttribute("aria-pressed", "true");
+  await page.click("[data-close-sheet]");
+  await clean();
+  await page.click("#mapOwnRoom");
+  await page.click('[data-zoom="in"]');
+  await page.click('[data-page="directory"]');
+  await page.click('[data-page="map"]');
+  await clean();
+  await page.click('[data-map-view="1"]');
+  await expect(page.locator('[data-room-paint][fill="var(--map-focused)"], [data-room-paint][fill="var(--map-selected)"]')).toHaveCount(0);
+  await page.click('[data-page="directory"]');
+  await page.click("#homeMap");
+  await expect(page.locator(".mapRoomLinks .on")).toHaveText("Комната 318.a");
+  await page.click('[data-page="map"]');
+  await clean();
+  expect(errors).toEqual([]);
+});
+
+async function pressBack(page) {
+  await page.evaluate(() => {
+    if (!window.backVisible) throw Error("Telegram back button is hidden");
+    window.telegramBack();
+  });
+}
+
+async function expectFits(page) {
+  const issues = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const elements = document.querySelectorAll("body,main,button,summary,h1,h2,.person,.person>div,.identity>div,.agQuote,.agRow small,[role=status],[role=alert],#mapDialogBody,#pages");
+    return Array.from(elements).filter(el => el.clientWidth && el.scrollWidth > el.clientWidth + 2)
+      .map(el => [el.id || el.className || el.tagName, el.scrollWidth - el.clientWidth]);
+  });
+  expect(issues).toEqual([]);
+}
+
+test("single-room neighbors show once, search the entire floor and open the right contact", async ({ page, request }, info) => {
+  const offset = projectOffset(info);
+  const user = { id: 8100 + offset, first_name: "Жилец" };
+  const neighbor = { id: 8110 + offset, first_name: "Александра-Елизавета Вишневская-Ковальчук", username: "aleksandra_wisniewska_kowalczyk" };
+  await join(request, user, 203, "D");
+  await join(request, neighbor, 203, "D");
+  await join(request, { id: 8120 + offset, first_name: "Семён" }, 205, "D", "b");
+  await page.setViewportSize({ width: 320, height: 568 });
+  const errors = await start(page, user);
+  await expect(page.locator("#tabs button")).toHaveCount(2);
+  await expect(page.locator("#list")).toContainText(neighbor.first_name);
+  await page.click("#agreementEntry");
+  await expect(page.locator(".agRow")).toHaveCount(8);
+  await expect(page.locator("[data-scope]")).toHaveCount(0);
+  await pressBack(page);
+  await page.locator("#tabs button").last().click();
+  await page.fill("#neighborQuery", "205.б");
+  await expect(page.locator("#list")).toContainText("Семён");
+  await page.fill("#neighborQuery", "семен");
+  await expect(page.locator("#list")).toContainText("205b");
+  await page.fill("#neighborQuery", "НикогоНет");
+  await expect(page.locator("#list .empty")).toBeVisible();
+  await page.click("#list .empty button");
+  await page.fill("#neighborQuery", "@aleksandra");
+  await expectFits(page);
+  await page.locator("#list .person").first().click();
+  expect(await page.evaluate(() => window.openedContact)).toBe("https://t.me/" + neighbor.username);
+  await pressBack(page);
+  await expect(page.locator("#neighborQuery")).toHaveValue("");
+  await pressBack(page);
+  await expect(page.locator("#neighborSearch")).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("rooms search spans floors and returns from map to filtered results", async ({ page, request }, info) => {
+  const user = { id: 8200 + projectOffset(info), first_name: "Жилец каталога" };
+  await join(request, user, 201);
+  await join(request, { id: 8210 + projectOffset(info), first_name: "Яна" }, 418, "A", "b");
+  const errors = await start(page, user);
+  await page.click('[data-page="explore"]');
+  await page.click("#toggleRoomSearch");
+  await page.check("#occupiedOnly");
+  await page.fill("#roomQuery", "418.б");
+  await expect(page.locator("#roomList .roomCard")).toHaveCount(1);
+  await page.click("#roomList .roomCard");
+  await expect(page.locator("#roomPeople")).toContainText("Яна");
+  await page.click("#roomOnMap");
+  await expect(page.locator(".mapRoomLinks .on")).toContainText("418.b");
+  await pressBack(page);
+  await expect(page.locator("#mapBlockSheet")).toBeHidden();
+  await pressBack(page);
+  await expect(page.locator("#roomTitle")).toHaveText("Комната 418b");
+  await pressBack(page);
+  await expect(page.locator("#roomQuery")).toHaveValue("418.б");
+  await expect(page.locator("#occupiedOnly")).toBeChecked();
+  await pressBack(page);
+  await expect(page.locator("#roomQuery")).toBeHidden();
+  await expect(page.locator("#browseFloor [aria-pressed=true]")).toHaveText("2");
+  await page.click('[data-page="map"]');
+  await expect(page.locator("#backToRoom")).toBeHidden();
+  await page.click("[data-territory]");
+  await page.locator('[data-room-list="E"]').press("Enter");
+  await expect(page.locator("#browseWing [aria-pressed=true]")).toHaveText("E");
+  await expect(page.locator("#browseNote")).toContainText("пока нет");
+  await expect(page.locator("#floorFilter")).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("block agreements handle long Unicode text, peer confirmation and late refresh", async ({ page, request, context }, info) => {
+  const offset = projectOffset(info);
+  const user = { id: 8300 + offset, first_name: "Автор" };
+  const peer = { id: 8310 + offset, first_name: "Соседка" };
+  const num = 212 + offset;
+  await join(request, user, num, "B");
+  await join(request, peer, num, "B", "b");
+  const errors = await start(page, user);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(page.locator("#agreementEntry")).toContainText("Для блока");
+  await page.click("#agreementEntry");
+  await page.click('[data-topic="3"]');
+  await page.click('[data-mode-choice="custom"]');
+  const msg = "📚\n" + "расписание".repeat(49) + "до 22:00";
+  expect(Array.from(msg)).toHaveLength(500);
+  await page.fill("#agCustomText", msg+"!");
+  await expect(page.locator("#agLength")).toContainText("501 / 500");
+  await expect(page.locator('[data-action="save"]')).toBeDisabled();
+  await page.fill("#agCustomText", msg);
+  await expect(page.locator("#agLength")).toHaveText("500 / 500");
+  await page.click('[data-action="save"]');
+  await expect(page.locator(".agQuote p")).toHaveText(msg);
+  await expectFits(page);
+  await pressBack(page);
+  await expect(page.locator('[data-topic="3"]')).toContainText("1 из 2");
+  const other = await context.newPage();
+  const peerErrors = await start(other, peer);
+  await expect(other.locator("#agreementEntry")).toContainText("Ждут ответа");
+  await other.click("#agreementEntry");
+  await other.click('[data-topic="3"]');
+  await other.click('[data-action="confirm"]');
+  await expect(other.locator(".agQuote")).toContainText("Договорились");
+  await other.close();
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.locator('[data-topic="3"]')).toContainText(msg);
+  await expectFits(page);
+  await pressBack(page);
+  await expect(page.locator("#agreementEntry")).not.toHaveClass(/awaitingResponse/);
+  expect([...errors,...peerErrors]).toEqual([]);
+});
+
+test("profile handles a failed save, birthday changes, cancel and profile removal", async ({ page, request }, info) => {
+  const user = { id: 8400 + projectOffset(info), first_name: "Александра-Елизавета", last_name: "Вишневская-Ковальчук", username: "aleksandra_wisniewska_kowalczyk" };
+  await join(request, user, 213);
+  const errors = await start(page, user);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.click('[data-page="profile"]');
+  await page.click("#birthdayPanel summary");
+  await page.fill("#birthdayDate", "31.04");
+  await page.click("#birthdayForm .primary");
+  await expect(page.locator("#birthdayStatus")).toContainText("Такой даты нет");
+  const error = "Ошибка проверки " + "97821801514e4ce09f64e063ab498719".repeat(3);
+  await page.route("**/api/birthday", route => route.fulfill({ status: 503, json: { error } }), { times: 1 });
+  await page.fill("#birthdayDate", "29.02");
+  await page.click("#birthdayForm .primary");
+  await expect(page.locator("#birthdayStatus")).toHaveText(error);
+  await expectFits(page);
+  await page.click("#birthdayForm .primary");
+  await expect(page.locator("#birthdayCurrent")).toHaveText("29.02");
+  await page.reload();
+  await page.click('[data-page="profile"]');
+  await expect(page.locator("#birthdayCurrent")).toHaveText("29.02");
+  await page.click("#birthdayPanel summary");
+  await page.click("#birthdayDelete");
+  await expect(page.locator("#birthdayCurrent")).toBeEmpty();
+  await page.click("#edit");
+  await page.fill("#num", "301");
+  await pressBack(page);
+  await expect(page.locator("#myRoom")).toHaveText("213");
+  await page.click("#removeProfile");
+  await pressBack(page);
+  await expect(page.locator("#deletePrivacy")).toBeHidden();
+  await page.click("#removeProfile");
+  await page.click("#confirmRemoval");
+  await expect(page.locator("#form")).toBeVisible();
+  await expect(page.locator("#privacyConsent")).not.toBeChecked();
+  await expect(page.locator("#pages")).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("small screens keep the plan visible and long names inside the contact dialog", async ({ page, request }, info) => {
+  const offset = projectOffset(info);
+  const number = 304 + offset;
+  const user = { id: 8500 + offset, first_name: "Жилец" };
+  const peer = { id: 8510 + offset, first_name: "АлександраЕлизаветаВишневскаяКовальчук".repeat(3), username: "aleksandra_wisniewska_kowalczyk" };
+  await join(request, user, number, "D");
+  await join(request, peer, number, "D");
+  const errors = await start(page, user);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.click('[data-page="explore"]');
+  await page.waitForSelector("#roomList .roomCard");
+  await expectFits(page);
+  await page.click('[data-page="map"]');
+  await page.click('[data-building="A"]');
+  await page.click('[data-floor="3"]');
+  for(const [width,height] of [[320,568],[375,667],[390,844],[844,390],[900,800]]){
+    await page.setViewportSize({ width,height });
+    await expectFits(page);
+    const gap = await page.evaluate(() => document.querySelector("#pages").getBoundingClientRect().top -
+      document.querySelector(".floorplan").getBoundingClientRect().bottom);
+    expect(gap).toBeGreaterThanOrEqual(0);
+  }
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.click("#mapOwnRoom");
+  await page.locator('#mapBlockSheet [data-resident="' + peer.id + '"]').click();
+  await expect(page.locator("#mapDialogBody strong")).toHaveText(peer.first_name);
+  await expect(page.locator("#mapDialog .mapSheetClose")).toBeInViewport();
+  await expect(page.locator("#mapDialogBody a")).toHaveAttribute("href", "https://t.me/" + peer.username);
+  await expectFits(page);
+  await page.click("#mapDialog button");
+  await expect(page.locator("#mapDialog")).toBeHidden();
+  expect(errors).toEqual([]);
+});
+
+test("admin navigation, a long resident name, cancellation and removal in a disposable database", async ({ page, request }, info) => {
+  const admin = { id: 9800, first_name: "Администратор" };
+  const neighbor = { id: 9810 + projectOffset(info), first_name: "АлександраВишневскаяКовальчук".repeat(3) };
+  await join(request, admin, 202, "B");
+  await join(request, neighbor, 202, "B");
+  const errors = await start(page, admin);
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(page.locator("#adminPanel")).toBeHidden();
+  await page.click('[data-page="profile"]');
+  await page.click("#adminPanel summary");
+  await page.click("#adminResidentsTab");
+  await page.fill("#adminSearch", String(neighbor.id));
+  await expect(page.locator(".adminResident")).toHaveCount(1);
+  await expectFits(page);
+  page.once("dialog", dialog => dialog.dismiss());
+  await page.click(".adminResident button");
+  await expect(page.locator(".adminResident")).toHaveCount(1);
+  page.once("dialog", dialog => dialog.accept());
+  await page.click(".adminResident button");
+  await expect(page.locator("#adminStatus")).toContainText("больше не в комнате");
+  await expect(page.locator(".adminResident")).toHaveCount(0);
+  await expectFits(page);
+  await page.click("#adminConflictsTab");
+  await expect(page.locator("#capacityConflicts")).toBeVisible();
   expect(errors).toEqual([]);
 });

@@ -139,6 +139,19 @@ class ApiTest(unittest.TestCase):
                 self.assertEqual(url.split(b".")[-2].decode(), hashlib.sha256(data).hexdigest()[:12])
         self.assertEqual(self.request("/missing.js")[0], 404)
 
+    def test_stylesheet_fonts_are_local_and_cacheable(self):
+        css = self.request("/style.css")[2]
+        fonts = re.findall(rb'url\("([^"]+\.woff2)"\)', css)
+        self.assertEqual(len(fonts), 2)
+        for path in fonts:
+            with self.subTest(path=path):
+                self.assertTrue(path.startswith(b"/fonts/"))
+                status, headers, data = self.request(path.decode())
+                self.assertEqual(status, 200)
+                self.assertEqual(headers["Content-Type"], "font/woff2")
+                self.assertIn("immutable", headers["Cache-Control"])
+                self.assertEqual(data[:4], b"wOF2")
+
     def test_join_move_and_neighbor_scope(self):
         self.assertIsNone(self.post("lookup", ROOM)["capacity"])
         self.assertEqual(self.join(1, capacity=3)["me"]["capacity"], 3)
@@ -206,6 +219,16 @@ class ApiTest(unittest.TestCase):
         self.assertEqual([person["id"] for person in
                           self.post("residents", {**address, "side": ""})["people"]], [2])
 
+    def test_capacity_inference_does_not_invent_rooms_outside_floor_plans(self):
+        self.join(1, {"wing": "D", "num": 303, "side": "a"}, capacity=3)
+        rooms = self.post("browse", {"wing": "D"})["rooms"]
+        self.assertEqual({r["num"] // 100 for r in rooms}, {1, 2, 3, 4})
+        linked = next(r for r in rooms if r["num"] == 403)
+        self.assertEqual((linked["side"], linked["capacity"]), ("", 3))
+        self.join(2, {"wing": "C", "num": 407, "side": "b"}, capacity=2)
+        rooms = self.post("browse", {"wing": "C"})["rooms"]
+        self.assertEqual([(r["num"],r["side"]) for r in rooms], [(407,"b")])
+
     def test_concurrent_first_registrations_keep_every_resident(self):
         residents = list(range(20, 28))
         with ThreadPoolExecutor(max_workers=8) as pool:
@@ -265,3 +288,24 @@ class ApiTest(unittest.TestCase):
         server.setup()
         self.assertEqual(self.post("state")["me"]["capacity"], 2)
         self.assertEqual(self.post("state", user_id=2)["me"]["capacity"], 4)
+
+    def test_single_room_keeps_one_capacity_and_directory_entry(self):
+        room = {**ROOM, "num": 303}
+        self.join(1, room, 3)
+        self.assertEqual(self.post("lookup", {**room, "side": "b"})["capacity"], 3)
+        self.assertEqual(self.join(2, {**room, "side": "b"})["me"]["capacity"], 3)
+        rooms = self.post("browse", {"wing": "A"})["rooms"]
+        self.assertEqual([(r["side"], r["occupied"]) for r in rooms if r["num"] == 303], [("", 2)])
+
+    def test_compressed_assets_decode_to_the_original_bytes(self):
+        import gzip
+
+        for path in ("/map.js", "/app.js", "/style.css", "/telegram-web-app.js"):
+            _, _, original = self.request(path)
+            _, headers, payload = self.request(path, headers={"Accept-Encoding": "gzip, br"})
+            self.assertEqual(headers["Vary"], "Accept-Encoding")
+            self.assertEqual(headers["Content-Encoding"], "gzip")
+            self.assertEqual(gzip.decompress(payload), original)
+            _, headers, plain = self.request(path, headers={"Accept-Encoding": "gzip;q=0"})
+            self.assertNotIn("Content-Encoding", headers)
+            self.assertEqual(plain, original)
