@@ -596,6 +596,19 @@ const buildingMap = (() => {
 
   // Coordinates follow the campus reference, including its pedestrian network.
   function campusPlan(){
+    // The entrance sign faces the opposite way to our street map.
+    const places=[
+      ['Регистрация','M12 11v6 M12 7v.3',[[335,230]]],
+      ['Коворкинг','M5 5h14v11H5Z M2 19h20',[[307,516],[307,763]]],
+      ['Спорт-клуб','M2 10v4 M5 7v10 M5 12h14 M19 7v10 M22 10v4',[[388,634]]],
+      ['Велопарковка','M8 16a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M23 16a3.5 3.5 0 1 1-7 0 3.5 3.5 0 1 1 7 0 M4.5 16 9 9h7l-4 7H4.5 M12 16 7 6H5 M19.5 16 15 4h3',[[600,187],[160,633]]],
+      ['Мусор','M4 6h16 M9 6V3h6v3 M6 6l1 15h10l1-15 M10 10v7 M14 10v7',[[110,189],[739,648]]]
+    ];
+    const markers=places.map(([name,path,points])=>points.map(([x,y])=>
+      `<g class="campusPoint" transform="translate(${x} ${y})">
+        <circle r="30"/><path transform="scale(1.8) translate(-12 -12)" d="${path}"/>
+        <text y="61">${name}</text></g>`).join('')).join('');
+    const entrances=[[335,185,0],[666,467,270],[665,920,270],[594,985,0],[167,981,0],[288,386,90]];
     const footprints=[
       ['A','17к5','M180 80 500 85 495 252 411 250 411 174 260 169 256 246 175 243Z',338,130],
       ['B','17к3','M395 339 655 344 651 508 572 505 574 415 541 412 540 425 392 423Z',492,384],
@@ -623,7 +636,7 @@ const buildingMap = (() => {
     const streetLines='M1040 -30 950 408Q936 488 900 556L553 1253 508 1342M37 1251H1080';
     return `<div class="campusBoard">
       <div class="campusHead"><strong>Территория Диска</strong><span>A, B, D — планы этажей · C, E — списки комнат</span></div>
-      <svg class="campusMap" viewBox="50 0 1010 1320" role="group" aria-label="Корпуса, парк и дорожки общежития">
+      <svg class="campusMap" viewBox="50 0 1010 1320" role="group" aria-label="Корпуса, входы, парк и сервисы общежития">
         <defs><path id="campusDrives" d="${drives} ${ring}"/><path id="campusStreet" d="M653 1025 903 539Q929 482 949 393L1027 -28"/><clipPath id="campus-shop-clip"><rect width="32" height="32" rx="6"/></clipPath>${shopSymbols}</defs>
         <rect x="50" width="1010" height="1320" fill="var(--campus-ground)"/>
         <g class="campusLawn"><rect x="244" y="479" width="275" height="350" rx="33"/><rect x="559" y="537" width="117" height="202" rx="25"/></g>
@@ -631,9 +644,19 @@ const buildingMap = (() => {
         <g class="campusTrees">${trees.map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>
         <g class="campusRoads"><use href="#campusDrives" class="campusRoadEdge"/><use href="#campusDrives"/></g>
         <g class="campusStreet"><path d="${streetLines}"/><path class="campusStreetDash" d="${streetLines}"/></g>
-        <g class="campusOther"><path d="M648 174 822 176 824 98 911 98 909 260 647 253Z M157 1047 247 1049 242 1121 397 1126 400 1052 476 1053 472 1210 155 1206Z"/></g>
+        <g class="campusOther"><path class="campusGrey" d="M648 174 822 176 824 98 911 98 909 260 647 253Z"/><path d="M157 1047 247 1049 242 1121 397 1126 400 1052 476 1053 472 1210 155 1206Z"/></g>
         ${blocks}
-        <g class="campusPlaces"><text x="777" y="216">Территория</text><text x="777" y="243">дизайна</text><text x="391" y="658">Парк</text><text class="shopAddress" x="316" y="1124">17к1</text></g>
+        <g class="campusPlaces">
+          <text class="shopAddress" x="316" y="1124">17к1</text>
+          <text x="618" y="650">Парк</text>
+          <text x="146" y="311">Въезд 1</text><text x="890" y="318">Въезд 2</text>
+          <text x="332" y="1015">↑ Вход</text>
+          <text x="214" y="1259">← Остановка «РГСУ»</text>
+          <text x="800" y="1259">М Ботанический сад →</text>
+          ${markers}
+        </g>
+        <g class="campusDoors" aria-hidden="true">${entrances.map(([x,y,r])=>
+          `<path transform="translate(${x} ${y}) rotate(${r})" d="M0 -10 12 10H-12Z"/>`).join('')}</g>
         <g aria-hidden="true">${shopMarkers}</g>
         <g class="campusParking" transform="translate(807 489)"><rect x="-21" y="-25" width="42" height="45" rx="10"/><text y="9">P</text></g>
         <g class="campusStreets"><text><textPath href="#campusStreet" startOffset="12%">Сельскохозяйственная ул.</textPath></text><text x="166" y="1301">ул. Вильгельма Пика</text></g>

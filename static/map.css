@@ -366,3 +366,13 @@
   .mapHeading h2 {font-size:23px}
   .mapTitle .mapOwnRoom {font-size:12px}
 }
+
+.campusGrey { fill:#d5d6d6; stroke:#bfc1c1 }
+[data-theme=dark] .campusGrey { fill:#404245; stroke:#585a5e }
+.campusDoors { fill:var(--map-ink); pointer-events:none }
+.campusPoint circle { fill:#23665a; stroke:var(--campus-ground); stroke-width:4 }
+.campusPoint path { fill:none; stroke:white; stroke-width:2; stroke-linecap:round; stroke-linejoin:round }
+.campusMap .campusPlaces text {
+  fill:var(--map-ink); font-weight:650; paint-order:stroke;
+  stroke:var(--campus-ground); stroke-width:9; stroke-linejoin:round;
+}
