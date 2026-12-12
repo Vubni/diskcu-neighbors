@@ -1,3 +1,6 @@
+import html
+import secrets
+from pathlib import Path
 import calendar
 import sqlite3
 from contextlib import closing
@@ -15,8 +18,21 @@ URL = os.environ["APP_URL"]
 
 
 def call(method, **params):
+    if method in ("sendPhoto", "editMessageMedia"):
+        boundary = secrets.token_hex(16)
+        body = bytearray()
+        for key, value in params.items():
+            if isinstance(value, dict):
+                value = json.dumps(value,ensure_ascii=False)
+            body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
+        body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="card"; filename="birthday.png"\r\nContent-Type: image/png\r\n\r\n'.encode())
+        body.extend((Path(__file__).parent / "static/birthday.png").read_bytes())
+        body.extend(f"\r\n--{boundary}--\r\n".encode())
+        mime = "multipart/form-data; boundary=" + boundary
+    else:
+        body, mime = json.dumps(params).encode(), "application/json"
     req = Request(f"https://api.telegram.org/bot{TOKEN}/{method}",
-                  data=json.dumps(params).encode(), headers={"Content-Type":"application/json"})
+                  data=bytes(body), headers={"Content-Type":mime})
     with urlopen(req, timeout=40) as response:
         return json.load(response)["result"]
 
@@ -25,34 +41,55 @@ def call(method, **params):
 FLOOD_CHAT_ID = int(os.getenv("BIRTHDAY_FLOOD_CHAT_ID") or 0)
 
 
+def birthday_caption(people):
+    lines = ["🎂 <b>С днём рождения!</b>", ""]
+    for person in people:
+        name = " ".join(person["name"].split())[:64] or "Сосед по Диску"
+        line = f"<b>{html.escape(name)}</b>"
+        if person["share_room"]:
+            if person["username"]:
+                line += " @" + html.escape(person["username"])
+            room = f"{person['wing']} · {person['num']}{person['side'] or ''}"
+            line += "  —  " + html.escape(room)
+        lines.append(line)
+    lines += ["", "Пусть «зайду на пять минут» почаще заканчивается словами «ничего себе, уже светает». И пусть всегда будет к кому так зайти ❤️", "", "Обнимаем, соседи из Диска"]
+    return "\n".join(lines)
+
+
 def congratulate(db, now):
     if FLOOD_CHAT_ID >= 0:
         return
     today = now.strftime("%d.%m")
     extra = "29.02" if today == "28.02" and not calendar.isleap(now.year) else today
-    due = db.execute("""SELECT id,name FROM birthdays JOIN people USING(id)
-                        WHERE day_month IN (?,?) AND sent_year IS NOT ? LIMIT 1""",
-                     (today,extra,now.year)).fetchone()
-    if not due:
+    args = (today,extra,now.year)
+    query = """SELECT id,name,username,wing,num,side,share_room
+               FROM birthdays JOIN people USING(id)
+               WHERE day_month IN (?,?) AND sent_year IS NOT ? ORDER BY id"""
+    if not db.execute(query+" LIMIT 1",args).fetchone():
         return
-    chat_id = FLOOD_CHAT_ID
-    chat = call("getChat",chat_id=chat_id)
-    if (chat.get("id") != chat_id or chat.get("type") != "supergroup"
+    chat = call("getChat",chat_id=FLOOD_CHAT_ID)
+    if (chat.get("id") != FLOOD_CHAT_ID or chat.get("type") != "supergroup"
             or not chat.get("is_forum")):
         return
     with db:
-        claimed = db.execute("""UPDATE birthdays SET sent_year=? WHERE id=? AND sent_year IS NOT ?
-                                AND day_month IN (?,?)""",(now.year,due["id"],now.year,today,extra))
-        if not claimed.rowcount:
+        db.execute("BEGIN IMMEDIATE")
+        batch = []
+        for row in db.execute(query,args):
+            candidate = birthday_caption(batch+[row])
+            if len(candidate.encode("utf-16-le")) > 2048:
+                break
+            batch.append(row)
+        if not batch:
             return
+        claims = [(now.year,r["id"]) for r in batch]
+        db.executemany("UPDATE birthdays SET sent_year=? WHERE id=?",claims)
     try:
-        # General must be addressed without message_thread_id. Never retry in another topic.
-        call("sendMessage",chat_id=chat_id,
-             text=f"🎂 {due['name']}, с днём рождения! 🥳\nПусть в Диске всегда будет с кем посмеяться, а за дверью ждут хорошие соседи и классные приключения!",
-             link_preview_options={"is_disabled":True})
+        # General is the renamed Флудилка. No thread ID and no fallback to another chat.
+        call("sendPhoto",chat_id=FLOOD_CHAT_ID,photo="attach://card",
+             caption=birthday_caption(batch),parse_mode="HTML")
     except HTTPError:
         with db:
-            db.execute("UPDATE birthdays SET sent_year=NULL WHERE id=? AND sent_year=?",(due["id"],now.year))
+            db.executemany("UPDATE birthdays SET sent_year=NULL WHERE sent_year=? AND id=?",claims)
         raise
 
 
