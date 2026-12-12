@@ -69,3 +69,24 @@ class BotTest(unittest.TestCase):
         self.assertEqual(sleep.call_args_list, [call(3), call(6)])
         self.assertEqual([entry.args[0] for entry in telegram.call_args_list].count("setChatMenuButton"), 1)
         self.assertEqual(telegram.call_args_list[-1].kwargs["offset"], 0)
+
+    def test_bad_reply_does_not_block_the_queue_or_stop_polling(self):
+        updates = [private_update(31, "/start"), private_update(32, "/start", chat_id=9)]
+        malformed = HTTPError(TEST_URL, 429, "Too Many Requests", {}, io.BytesIO(b"truncated"))
+        rejected = HTTPError(TEST_URL, 400, "Bad request", {}, None)
+        with (
+            patch.object(self.bot, "call", side_effect=[
+                True, True, malformed, ValueError("invalid result"), updates, rejected, True, StopPolling,
+            ]) as telegram,
+            patch.object(self.bot.time, "sleep") as sleep,
+        ):
+            self.run_until_stopped()
+        self.assertEqual(sleep.call_args_list, [call(1), call(2)])
+        self.assertEqual(telegram.call_args_list[-2].kwargs["chat_id"], 9)
+        self.assertEqual(telegram.call_args_list[-1].kwargs["offset"], 33)
+
+    def test_invalid_telegram_response_is_retryable(self):
+        for body in (b'{"result":null}', b'{"ok":false}', b'{"result":"unexpected"}', b'{'):
+            with self.subTest(body=body), patch.object(self.bot, "urlopen", return_value=io.BytesIO(body)):
+                with self.assertRaises(ValueError):
+                    self.bot.call("getUpdates")

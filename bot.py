@@ -10,6 +10,7 @@ import server
 import json
 import os
 import time
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
@@ -34,7 +35,11 @@ def call(method, **params):
     req = Request(f"https://api.telegram.org/bot{TOKEN}/{method}",
                   data=bytes(body), headers={"Content-Type":mime})
     with urlopen(req, timeout=40) as response:
-        return json.load(response)["result"]
+        payload = json.load(response)
+        expected = {"getUpdates": list, "getChat": dict, "sendMessage": dict, "sendPhoto": dict, "editMessageMedia": dict}.get(method, bool)
+        if not isinstance(payload, dict) or not isinstance(payload.get("result"), expected):
+            raise ValueError("Unexpected Telegram response")
+        return payload["result"]
 
 
 # Флудилка is the renamed General topic. Only this verified forum is allowed.
@@ -114,13 +119,16 @@ def run():
                              parse_mode="HTML",
                              text=("Открой «Мой профиль» → «День рождения», чтобы включить поздравления в группе «ЦУ в Диске» или удалить дату."
                                    if command == "/birthday" else "<b>Кто живёт рядом?</b> 👋\n\n"
-                                   "Выбери свой блок и комнату, например <b>A · 302a</b>. "
-                                   "Увидишь, с кем делишь комнату, кто живёт в твоём блоке "
-                                   "и кого можно встретить на этаже."),
+                                   "Выбери корпус, введи номер блока и выбери букву комнаты, если она есть. "
+                                   "Например, для <b>A · 302а</b> укажи корпус A, блок 302 и комнату a.\n\n"
+                                   "В разделе «Соседи» можно знакомиться и договариваться о быте. "
+                                   "В разделе «Комнаты» видно, кто где живёт. "
+                                   "На карте есть планы корпусов A, B и D."),
                              reply_markup={"inline_keyboard":[[{"text":"Найти соседей","web_app":{"url":URL}}]]})
                     except HTTPError as err:
-                        if err.code != 403:
+                        if err.code not in (400, 403):
                             raise
+                        print("Telegram rejected reply", err.code, flush=True)
                 offset = update["update_id"] + 1
             if time.monotonic() >= next_check:
                 next_check = time.monotonic()+25
@@ -130,10 +138,13 @@ def run():
                 except sqlite3.Error:
                     print("Birthday database unavailable, will retry",flush=True)
             delay = 1
-        except (URLError,TimeoutError,OSError,sqlite3.Error) as err:
+        except (URLError, OSError, HTTPException, ValueError, sqlite3.Error) as err:
             print("Telegram retry",getattr(err,"code",None),flush=True)
             if isinstance(err,HTTPError) and err.code == 429:
-                delay = max(delay, json.load(err).get("parameters",{}).get("retry_after",1))
+                try:
+                    delay = max(delay, int(json.load(err)["parameters"]["retry_after"]))
+                except (KeyError, TypeError, ValueError, OverflowError, OSError, HTTPException):
+                    pass  # Keep the exponential backoff if the response was truncated.
             time.sleep(delay)
             delay = min(delay*2,60)
 
