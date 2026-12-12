@@ -57,12 +57,33 @@ class BirthdayTest(unittest.TestCase):
         for year,day in ((2027,28),(2028,29)):
             for hour in (0,1):
                 bot.congratulate(self.db,datetime(year,2,day,hour))
-        sent=[c for c in telegram.call_args_list if c.args[0]=="sendMessage"]
+        sent=[c for c in telegram.call_args_list if c.args[0]=="sendPhoto"]
         self.assertEqual(len(sent),2)
         self.assertEqual(sent[0].kwargs["chat_id"],-123)
         self.assertTrue(all("message_thread_id" not in c.kwargs for c in sent))
-        self.assertIn("Егор",sent[0].kwargs["text"])
+        self.assertIn("Егор",sent[0].kwargs["caption"])
 
+
+    @patch.object(bot,"call")
+    @patch.object(bot,"FLOOD_CHAT_ID",-123)
+    def test_shared_card(self,telegram):
+        telegram.return_value=dict(id=-123,type="supergroup",is_forum=True)
+        for uid in (1,2):
+            self.api(uid,"birthday",birthday="12.12",shareRoom=uid==1)
+        with self.db:
+            self.db.execute("UPDATE people SET name='A <B>',username='one_user' WHERE id=1")
+            self.db.execute("UPDATE people SET username='private_user' WHERE id=2")
+        for _ in range(2):
+            bot.congratulate(self.db,datetime(2026,12,12))
+        cards=[c.kwargs for c in telegram.call_args_list if c.args[0]=="sendPhoto"]
+        self.assertEqual(len(cards),1)
+        caption=cards[0]["caption"]
+        self.assertIn("A &lt;B&gt;",caption)
+        self.assertIn("@one_user",caption)
+        self.assertEqual(caption.count("A · 305a"),1)
+        self.assertIn("Егор",caption)
+        self.assertNotIn("private_user",caption)
+        self.assertEqual(cards[0]["photo"],"attach://card")
 
     @patch.object(bot,"call")
     def test_only_configured_forum(self,telegram):

@@ -384,14 +384,14 @@ function showBirthday(){
   $('birthdayCurrent').textContent=value;
   $('birthdayDate').value=value;
   $('birthdayDelete').hidden=!value;
-  $('birthdayStatus').textContent='';
+  $('birthdayStatus').textContent=value && !state.shareRoom?'Сейчас в поздравлении будет только имя. Чтобы добавить комнату и тег, сохрани дату ещё раз.':'';
 }
 async function saveBirthday(birthday){
   const buttons=$('birthdayForm').querySelectorAll('button');
   buttons.forEach(b=>b.disabled=true);
   try{
-    const result=await api('birthday',{birthday});
-    state.birthday=result.birthday;
+    const result=await api('birthday',{birthday,shareRoom:true});
+    state.birthday=result.birthday; state.shareRoom=!!result.birthday;
     showBirthday();
     $('birthdayStatus').textContent=birthday?'Дата сохранена.':'Поздравления отключены.';
   }catch(error){$('birthdayStatus').textContent=error.message;}

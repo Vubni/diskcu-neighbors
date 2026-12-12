@@ -127,6 +127,8 @@ def setup():
         CREATE INDEX IF NOT EXISTS residents_room ON people(wing,num,side);
         CREATE INDEX IF NOT EXISTS residents_floor ON people((num/100));
         """)
+        if "share_room" not in {r[1] for r in db.execute("PRAGMA table_info(birthdays)")}:
+            db.execute("ALTER TABLE birthdays ADD COLUMN share_room INTEGER NOT NULL DEFAULT 0")
         setup_privacy(db)
         setup_agreements(db)
         db.execute("""CREATE TABLE IF NOT EXISTS testers (
@@ -361,8 +363,9 @@ def api(db, route, data, user):
                 date(2000,int(value[3:]),int(value[:2]))
             except ValueError:
                 raise Problem(400,"Такой даты нет. Проверь день и месяц.")
-            db.execute("""INSERT INTO birthdays(id,day_month) VALUES(?,?)
-                          ON CONFLICT(id) DO UPDATE SET day_month=excluded.day_month""",(uid,value))
+            db.execute("""INSERT INTO birthdays(id,day_month,share_room) VALUES(?,?,?)
+                          ON CONFLICT(id) DO UPDATE SET day_month=excluded.day_month, share_room=excluded.share_room""",
+                       (uid,value,int(data.get("shareRoom") is True)))
         return {"birthday":value}
     if route == "agreements":
         return agreement_api(db, data, uid, tester)
@@ -539,8 +542,8 @@ def resident_state(db, uid, me, tester_id=None):
         items = agreement_rows(db, wing, num, area, tester_id).values()
         count[scope] = len(items)
         pending[scope] = sum(uid not in json.loads(item["votes"]) for item in items)
-    birthday = tester_id is None and db.execute("SELECT day_month FROM birthdays WHERE id=?", (uid,)).fetchone()
-    return dict(birthday=birthday[0] if birthday else "", agreementCount=count, agreementPending=pending,
+    birthday = tester_id is None and db.execute("SELECT day_month,share_room FROM birthdays WHERE id=?", (uid,)).fetchone()
+    return dict(shareRoom=bool(birthday and birthday[1]), birthday=birthday[0] if birthday else "", agreementCount=count, agreementPending=pending,
                 me=dict(me,single=single), neighbors=[dict(row) for row in rows], tester=tester_id is not None)
 
 
