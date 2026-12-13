@@ -13,7 +13,7 @@
   }
   reportStartup('page_js');
 </script>
-<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/map.css"><script defer src="/telegram-web-app.js"></script><script defer src="/app.js"></script><script defer src="/map.js"></script><link rel="stylesheet" href="/agreements.css"><script defer src="/agreements.js"></script></head>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/map.css"><script defer src="/telegram-web-app.js"></script><script defer src="/app.js"></script><script defer src="/map.js"></script><link rel="stylesheet" href="/agreements.css"><script defer src="/agreements.js"></script><script defer src="/market.js"></script></head>
 <body><main><header><svg class="logo" aria-hidden="true" viewBox="0 0 52 54" fill="currentColor">
 <path d="M.5 9 18.5.5 35 7.3 17 16zM17.8 17.4 35.4 9v1.7L51 17l-19.5 9.3-13.7-5.8z"/>
 <path fill-rule="evenodd" d="M0 10.8 16 17.6v30L0 40.7ZM4.3 18v7.1l6 2.5v-7zM17.6 22 31.4 27.8 51.7 18v22.7L28.3 53 17.6 48.5ZM22.2 33.4v7.1l5.8 2.5v-7z"/>
@@ -91,16 +91,101 @@
 <p id="formError" role="alert"></p>
 <button class="primary" id="submit">Продолжить <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button><button type="button" class="link" id="cancel" hidden>Отмена</button></form>
 
-<section id="directory" hidden><h2>Мои соседи</h2><div id="tabs" class="tabs" role="group" aria-label="Где искать соседей"></div>
+<section id="directory" hidden><div class="roomsTitle"><h2>Мои соседи</h2>
+<button class="link" id="openMarket" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h10l9 9-10 10-9-9Z"/><circle cx="8" cy="8" r="1.4"/></svg>Барахолка</button></div><div id="tabs" class="tabs" role="group" aria-label="Где искать соседей"></div>
 <label id="neighborSearch" class="listSearch" hidden><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
 <input type="search" id="neighborQuery" autocomplete="off" placeholder="Имя, @username или комната" aria-label="Найти соседа на этаже"></label>
 <button hidden id="agreementEntry" type="button"><span class="agreementMark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M7 6h19v14H14l-6 5v-5H5V9a3 3 0 0 1 2-3Z"/><path d="m11 13 3 3 7-7"/></svg></span><span><strong>Наши договорённости</strong><small></small></span><b aria-hidden="true">›</b></button><div id="list"></div></section>
+<section id="market" class="page" hidden>
+<div class="roomsTitle">
+  <button class="link" id="marketBack"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg><span>К соседям</span></button>
+  <a class="link" id="marketTopic" href="https://t.me/c/4313254279/11146/18545" target="_blank" rel="noopener">Открыть топик <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
+</div>
+<h2 id="marketTitle" tabindex="-1">Барахолка</h2>
+<p id="draftNote" class="hint">Пока доступен только предпросмотр.</p>
+<form id="listing" novalidate>
+  <fieldset><legend class="mapScreenReader">Объявление</legend><div class="choices" id="marketKinds"></div></fieldset>
+  <div id="pictures">
+    <div id="pictureTray"></div>
+    <button type="button" id="addPhotos"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg><span>Добавить фото</span><small id="photoCount" role="status">До 10</small></button>
+    <input hidden id="photos" type="file" accept="image/*" multiple>
+    <p class="hint" id="photoHint" hidden>Нажми на фото, чтобы сделать его первым.</p>
+    <p role="alert" id="photoError"></p>
+    <div id="photoUndo" hidden><span role="status">Фото удалено</span><button class="link" type="button">Вернуть</button></div>
+  </div>
+  <div>
+    <label for="itemTitle">Название</label>
+    <input id="itemTitle" maxlength="60" required placeholder="Например, настольная лампа" aria-describedby="titleError" enterkeyhint="next">
+    <p id="titleError" role="alert"></p>
+  </div>
+  <fieldset id="priceRow">
+    <legend class="mapScreenReader">Стоимость в рублях</legend>
+    <div class="priceHeader">
+      <label id="priceLabel" for="itemPrice">Цена</label>
+      <label class="priceMode">
+        <span id="modeText" aria-hidden="true"></span>
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg>
+        <select id="priceMode" aria-label="Вариант цены">
+          <option value="exact">Точная сумма</option>
+          <option value="from">От</option>
+          <option value="to">До</option>
+          <option value="range">Диапазон</option>
+          <option value="bargain">С торгом</option>
+          <option value="negotiable">По договорённости</option>
+        </select>
+      </label>
+    </div>
+    <div id="amounts">
+      <label class="money"><span id="pricePrefix" aria-hidden="true"></span><input id="itemPrice" inputmode="numeric" autocomplete="off" placeholder="700" aria-describedby="priceError" enterkeyhint="next"><span aria-hidden="true">₽</span></label>
+      <label class="money" hidden><span aria-hidden="true">До</span><input id="itemPriceMax" aria-label="До, ₽" inputmode="numeric" autocomplete="off" placeholder="1 500" aria-describedby="priceError" enterkeyhint="next"><span aria-hidden="true">₽</span></label>
+    </div>
+    <p id="priceError" role="alert"></p>
+  </fieldset>
+  <div>
+    <label class="descriptionLabel" for="itemDescription">Описание <small id="descriptionCount"></small></label>
+    <textarea id="itemDescription" maxlength="300" rows="3" placeholder="Состояние, размеры, что в комплекте"></textarea>
+  </div>
+  <details id="handover"><summary><span>Где и когда встретиться<small id="handoverSummary"></small></span></summary>
+    <label><input id="showWing" type="checkbox">Показать мой корпус <span id="itemWing"></span></label>
+    <label>Время<input id="itemWhen" maxlength="50" placeholder="Сегодня после 18:00"></label>
+  </details>
+  <button class="primary" id="showListing">Предпросмотр <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
+  <button class="link" type="button" hidden id="discardListing">Очистить черновик</button>
+</form>
+<div id="marketPreview" hidden>
+  <article id="post">
+    <div id="album"></div>
+    <div class="caption"><strong id="postHeading"></strong><p id="postDescription" dir="auto"></p>
+    <div id="postPlace"></div><div>💬 <span id="postContact"></span></div><p id="postKind"></p></div>
+  </article>
+  <p id="postNotice" class="hint" role="status"></p>
+  <button class="primary" id="publish" hidden>Опубликовать в «Барахолке»</button>
+  <button class="link" id="editListing">Изменить объявление</button>
+</div>
+<dialog id="discardDialog" aria-labelledby="discardTitle">
+  <h3 id="discardTitle">Очистить черновик?</h3>
+  <p>Текст и фотографии объявления будут удалены из формы.</p>
+  <form method="dialog"><button class="link" value="cancel" autofocus>Отмена</button><button class="link" value="discard">Очистить</button></form>
+</dialog>
+<dialog id="photoViewer" aria-label="Просмотр фото">
+  <div><span id="photoNumber" role="status"></span><button class="link" id="closePhoto" autofocus>Закрыть</button></div>
+  <img id="fullPhoto" alt="">
+  <div id="photoSteps"><button class="link" id="prevPhoto">Назад</button><button class="link" id="nextPhoto">Дальше</button></div>
+</dialog>
+</section>
 <section id="agreements" hidden aria-label="Наши договорённости"></section>
 <section id="profile" class="page" hidden><h2>Мой профиль</h2>
 <div id="joined" hidden><strong role="status">Комната сохранена</strong><button class="link" id="seeNeighbors">К соседям</button></div>
 <div class="identity"><span id="portrait" class="avatar"></span><div><strong id="myName"></strong><small id="myHandle"></small></div></div>
 <div class="facts"><div><small>Корпус</small><strong id="myWing"></strong></div><div><small>Этаж</small><strong id="myFloor"></strong></div><div><small>Комната</small><strong id="myRoom"></strong></div></div>
 <div class="sectionHead"><span id="occupancy" aria-live="polite"></span><button class="link" id="edit">Сменить комнату</button></div>
+<details id="activityPanel" hidden>
+<summary><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10a7 7 0 0 1 14 0q0 5 2 7H3q2-2 2-7M10 20q2 3 4 0"/></svg>Уведомления<span id="activityCount"></span></summary>
+<div id="events"></div>
+<p class="hint">Показывать в приложении</p>
+<label>Новые соседи в блоке<input type="checkbox" id="neighborAlert" role="switch"></label>
+<label>Предложения договорённостей<input type="checkbox" id="agreementAlert" role="switch"></label>
+<p id="activityError" role="alert"></p></details>
 <details id="birthdayPanel" hidden>
 <summary><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20v-9h18v9zM2 20h20M6 11V8m6 3V8m6 3V8M6 5V3m6 2V3m6 2V3M3 15q2.25-2 4.5 0t4.5 0 4.5 0 4.5 0"/></svg>День рождения <span id="birthdayCurrent"></span></summary>
 <p class="hint">Сохраняя дату, ты разрешаешь боту каждый год в 00:00 по Москве публиковать твоё имя, комнату и @username (если есть) в поздравлении в теме «Флудилка» в группе «ЦУ в Диске». Соседи в каталоге дату не увидят. Для 29 февраля в обычный год поздравим 28-го.</p>
@@ -116,13 +201,15 @@
 </section>
 <section id="explore" class="page" hidden><div class="roomsTitle"><h2>Комнаты</h2>
 <button type="button" class="link" id="toggleRoomSearch" aria-controls="roomSearch" aria-expanded="false"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span>Поиск</span></button></div>
-<label class="listSearch" id="roomSearch" hidden><input type="search" id="roomQuery" autocomplete="off" aria-label="Номер комнаты в корпусе" placeholder="Номер блока или комнаты"></label><fieldset><legend>Корпус</legend><div class="chips" id="browseWing"></div></fieldset><fieldset id="floorFilter" hidden><legend>Этаж</legend><div class="chips" id="browseFloor"></div></fieldset>
+<label class="listSearch" id="roomSearch" hidden><input type="search" id="roomQuery" autocomplete="off" aria-label="Комната, имя или @username" placeholder="Комната, имя или @username" maxlength="80"></label>
+<div id="peopleResults" hidden><p id="foundNote" class="hint" role="status"></p><div id="foundPeople"></div></div>
+<div id="roomResults"><fieldset><legend>Корпус</legend><div class="chips" id="browseWing"></div></fieldset><fieldset id="floorFilter" hidden><legend>Этаж</legend><div class="chips" id="browseFloor"></div></fieldset>
 <p id="browseNote" role="status"></p><button id="retryBrowse" class="link" hidden>Повторить загрузку</button><div id="totals" class="totals" hidden aria-live="polite">
 <div class="totalCard"><span id="wingLabel"></span><strong id="wingCount"></strong></div>
 <div class="totalCard floorTotal"><span id="floorLabel"></span><strong id="floorCount"></strong></div>
 </div><p id="occupancyNote" class="hint" hidden>Жильцы / места<span id="estimateNote"> · «+» — минимум, считаем от двух мест на комнату</span></p>
 <label id="roomFilter" hidden><input type="checkbox" id="occupiedOnly">Только комнаты с жильцами</label>
-<div id="roomList"></div></section>
+<div id="roomList"></div></div></section>
 <section id="map" class="page" hidden>
 <button id="backToRoom" type="button" class="link" hidden></button>
 <div class="mapHeading"><div class="mapTitle"><h2>Карта этажа</h2>

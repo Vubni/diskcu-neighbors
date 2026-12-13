@@ -41,6 +41,7 @@ function linkedRoomNumbers(num){
 function preview(route,data){
   const [me,...others]=samplePeople;
   if(route==='state')return {me:{...me,capacity:3},neighbors:others.filter(p=>p.wing===me.wing && Math.floor(p.num/100)===Math.floor(me.num/100))};
+  if(route==='find-people')return {people:samplePeople.filter(p=>p.name.toLowerCase().includes(data.query.toLowerCase()))};
   const residents=samplePeople.filter(p=>p.wing===data.wing);
   if(route==='residents')return {people:residents.filter(p=>p.num===data.num && (!data.side || p.side===data.side))};
   if(route==='browse'){
@@ -99,10 +100,10 @@ async function api(route, data={}, signal) {
   if(route==='state' && signal)headers['X-Launch-Id']=launchId;
   const controller=new AbortController();
   const abort=()=>controller.abort();
-  const timer=setTimeout(abort,12000);
+  const timer=setTimeout(abort,route==='market'?60000:12000);
   signal?.addEventListener('abort',abort);
   const changesRooms=['join','resize','remove-profile','evict','resolve-capacity'].includes(route);
-  const writing=changesRooms || route==='birthday' || (route==='agreements' && data.action);
+  const writing=changesRooms || ['activity','market','birthday'].includes(route) || (route==='agreements' && data.action);
   try{
     const response=await fetch('/api/'+route,{method:'POST',headers,body:JSON.stringify(data),signal:controller.signal});
     const result=await response.json();
@@ -111,6 +112,7 @@ async function api(route, data={}, signal) {
   }catch(error){
     if(signal?.aborted)throw error;
     if(controller.signal.aborted || error instanceof TypeError || error instanceof SyntaxError){
+      if(route==='market')throw Error('Не удалось подтвердить публикацию. Проверь топик перед повтором.');
       throw Error(writing?'Не удалось подтвердить сохранение. Проверь данные при следующем открытии.':
         'Нет ответа от сервера. Проверь соединение и попробуй ещё раз.');
     }
@@ -252,6 +254,7 @@ function dashboard(){
     btn.onclick=()=>selectNeighbors(i);
     $('tabs').append(btn);
   });
+  renderActivity();
   updateAgreementEntry();
   const people=groups[tab];
   $('neighborSearch').hidden=tab!==2 || !people.length;
@@ -417,6 +420,7 @@ async function init(){
 }
 document.addEventListener('visibilitychange',async()=>{
   if(demo||document.hidden)return;
+  if(activePage==='profile')return refreshActivity();
   if(activePage==='map')return buildingMap.refresh();
   if(activePage!=='directory')return;
   const previous=state, request=++version;
@@ -468,6 +472,7 @@ if(telegramBack){
       if(dialog===$('deletePrivacy') && $('confirmRemoval').disabled)return;
       return dialog.close();
     }
+    if(activePage==='market')return $('marketBack').click();
     if(activePage==='form')return $('cancel').click();
     if(activePage==='roomPage')return $('backRoom').click();
     if(activePage==='directory'){
@@ -502,24 +507,27 @@ function showPage(page,target){
   $('adminPanel').hidden=!state.admin || !state.me || page!=='profile';
   const previous=activePage;activePage=page;
   syncBackButton();
-  for(const id of ['form','directory','profile','explore','map','roomPage','agreements']) $(id).hidden=id!==page;
-  $('pages').hidden=page==='form';
+  for(const id of ['form','directory','profile','explore','map','roomPage','agreements','market']) $(id).hidden=id!==page;
+  $('pages').hidden=page==='form' || page==='market';
   document.body.classList.toggle('hasBottomNav',!$('pages').hidden);
   if(previous!==page){
     $('joined').hidden=true;
-    if(previous==='explore')browseVersion++;
+    if(previous==='explore'){
+      browseVersion++;
+      if(page!=='roomPage')closeRoomSearch();
+    }
     if(previous==='roomPage')roomVersion++;
     if(previous==='map')buildingMap.leave();
     window.scrollTo(0,0);
   }
   document.querySelector('.hero').hidden=!['form','directory'].includes(page);
   for(const button of $('pages').children){
-    const current=button.dataset.page===(page==='roomPage'?'explore':page==='agreements'?'directory':page);
+    const current=button.dataset.page===(page==='roomPage'?'explore':['agreements','market'].includes(page)?'directory':page);
     if(current)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
   }
   if(previous && page!==previous)reveal($(page),previous==='roomPage'?-1:1);
   updateOverflow();
-  if(page==='profile')renderProfile();
+  if(page==='profile'){renderProfile();refreshActivity();}
   if(page==='map'){
     $('backToRoom').hidden=previous!=='roomPage' || !target;
     buildingMap.open(target);
@@ -628,7 +636,58 @@ async function saveBirthday(birthday){
 }
 $('birthdayForm').onsubmit=e=>{e.preventDefault();saveBirthday($('birthdayDate').value.trim());};
 $('birthdayDelete').onclick=()=>saveBirthday('');
+const eventLabels={neighbor:'В блоке появился сосед',agreement:'Сосед предложил договорённость'};
+function renderActivity(){
+  const panel=$('activityPanel');
+  panel.hidden=demo || !!state.tester;
+  const badge=document.querySelector('[data-page="profile"]');
+  badge.classList.remove('unread');
+  if(panel.hidden)return;
+  const events=$('events');
+  events.replaceChildren();
+  for(const [kind,label] of Object.entries(eventLabels)){
+    const item=state.activity?.[kind], input=$(kind+'Alert');
+    input.checked=item?.enabled??true;
+    input.onchange=()=>changeActivity({kind,enabled:input.checked});
+    if(!item?.unread)continue;
+    const button=document.createElement('button');
+    button.className='link';
+    const title=document.createElement('strong');
+    title.textContent=label;
+    button.textContent='Отметить прочитанным';
+    button.onclick=()=>changeActivity({kind,read:item.unread});
+    events.append(title,button);
+  }
+  const count=events.querySelectorAll('button').length;
+  badge.classList.toggle('unread',count>0);
+  $('activityCount').textContent=count||'';
+}
+let activityVersion=0;
+async function refreshActivity(){
+  if(demo || state.tester || $('activityPanel').inert)return;
+  const request=++activityVersion,current=state;
+  try{
+    const result=await api('activity');
+    if(request!==activityVersion || state!==current)return;
+    if(JSON.stringify(state.activity)!==JSON.stringify(result)){
+      state.activity=result;
+      renderActivity();
+    }
+  }catch{ /* Keep the last known preferences when offline. */ }
+}
+async function changeActivity(change){
+  activityVersion++;
+  const current=state;
+  $('activityPanel').inert=true;
+  $('activityError').textContent='';
+  try{
+    const result=await api('activity',change);
+    if(current===state)state.activity=result;
+  }catch(error){$('activityError').textContent=error.message;}
+  finally{$('activityPanel').inert=false;renderActivity();}
+}
 function renderProfile(){
+  renderActivity();
   showBirthday();
   const m=state.me;
   $('profileResize').hidden=demo || state.tester;
@@ -650,7 +709,38 @@ function chips(container,values,current,choose){
     btn.setAttribute('aria-pressed',String(v===current));btn.onclick=()=>choose(v);container.append(btn);
   }
 }
+let searchTimer, searchRequest;
+function searchDirectory(){
+  clearTimeout(searchTimer);
+  searchRequest?.abort();
+  const query=$('roomQuery').value.trim();
+  const byName=!!query && !/^\d+[ab]?$/.test(addressQuery(query)) && !state.tester;
+  $('roomResults').hidden=byName;
+  $('peopleResults').hidden=!byName;
+  $('foundPeople').replaceChildren();
+  if(!byName)return renderRooms();
+  if(query.replace(/^@/,'').trim().length<2){
+    $('foundNote').textContent='Введи хотя бы два символа.';
+    return;
+  }
+  $('foundNote').textContent='Ищем во всех корпусах…';
+  const request=searchRequest=new AbortController();
+  searchTimer=setTimeout(async()=>{
+    try{
+      const {people,more}=await api('find-people',{query},request.signal);
+      if(request.signal.aborted)return;
+      $('foundNote').textContent=more?'Первые 20 совпадений · уточни запрос':
+        people.length?'Все корпуса · найдено '+people.length:'Никого не нашли. Проверь имя или @username.';
+      for(const p of people)person(p,$('foundPeople'));
+    }catch(error){if(!request.signal.aborted)$('foundNote').textContent=error.message;}
+  },250);
+}
 function closeRoomSearch(){
+  clearTimeout(searchTimer);
+  searchRequest?.abort();
+  $('foundPeople').replaceChildren();
+  $('roomResults').hidden=false;
+  $('peopleResults').hidden=true;
   $('roomQuery').value='';
   $('roomSearch').hidden=true;
   $('toggleRoomSearch').setAttribute('aria-expanded','false');
@@ -662,12 +752,13 @@ $('toggleRoomSearch').onclick=()=>{
     renderRooms();
     return;
   }
+  $('roomQuery').placeholder=state.tester?'Номер блока или комнаты':'Комната, имя или @username';
   $('roomSearch').hidden=false;
   $('toggleRoomSearch').setAttribute('aria-expanded','true');
   $('toggleRoomSearch').querySelector('span').textContent='Закрыть';
   $('roomQuery').focus();
 };
-$('roomQuery').oninput=renderRooms;
+$('roomQuery').oninput=searchDirectory;
 async function loadWing(value){
   const version=++browseVersion;wing=value;rooms=[]; $('totals').hidden=true; $('occupancyNote').hidden=true;
   chips($('browseWing'),['A','B','C','D','E'],wing,loadWing);

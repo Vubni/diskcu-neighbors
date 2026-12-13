@@ -1,4 +1,5 @@
 from datetime import date
+import base64
 import gzip
 import hashlib
 import json
@@ -120,6 +121,13 @@ def setup():
           FOREIGN KEY (wing,num,side) REFERENCES rooms);
         """)
         db.executescript("""
+        CREATE TABLE IF NOT EXISTS activity (
+          resident INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+          kind TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, unread TEXT,
+          PRIMARY KEY(resident,kind));
+        CREATE TABLE IF NOT EXISTS listing_limits (
+          resident INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
+          last_attempt INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS birthdays (
           id INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
           day_month TEXT NOT NULL, sent_year INTEGER);
@@ -332,6 +340,7 @@ def agreement_api(db, data, uid, tester=None):
                 else:
                     db.execute("INSERT OR REPLACE INTO agreements VALUES (?,?,?,?,?,?,hex(randomblob(16)),?)",
                                (wing,num,area,topic,values,prior,json.dumps([uid])))
+                    notify(db,uid,wing,num,area if area in ("a","b") else None,"agreement")
         elif action == "confirm" and row:
             if tester_id is not None:
                 db.execute("""INSERT OR IGNORE INTO tester_agreements
@@ -362,6 +371,126 @@ def agreement_api(db, data, uid, tester=None):
     return dict(total=total,items=items)
 
 
+def notify(db, uid, wing, num, side, kind):
+    db.execute("""INSERT INTO activity(resident,kind,unread)
+                  SELECT id,?,hex(randomblob(8)) FROM directory_people
+                  WHERE wing=? AND num=? AND id!=? AND (? IS NULL OR side=?)
+                  ON CONFLICT(resident,kind) DO UPDATE SET unread=excluded.unread
+                  WHERE activity.enabled=1""", (kind,wing,num,uid,side,side))
+
+
+def activity(db, uid):
+    return {r["kind"]: dict(enabled=bool(r["enabled"]), unread=r["unread"])
+            for r in db.execute("SELECT * FROM activity WHERE resident=?", (uid,))}
+
+
+def find_people(db, value):
+    if not isinstance(value, str) or len(value)>80:
+        raise Problem(400, "Проверь поисковый запрос.")
+    def fold(text):
+        return " ".join((text or "").casefold().replace("ё","е").split())
+
+    query = fold(value)
+    link = re.fullmatch(r"(?:https?://)?(?:www\.)?t\.me/([a-z0-9_]+)/?", query)
+    handle = query.startswith("@") or bool(link)
+    term = link[1] if link else query.removeprefix("@").strip()
+    if len(term)<2 or not any(c.isalnum() for c in term):
+        return {"people":[]}
+    words = term.split()
+    db.create_function("fold", 1, fold)
+    db.create_function("matches_name", 1, lambda name: all(word in name for word in words))
+    rows = db.execute("""SELECT * FROM directory_people
+                         WHERE instr(fold(username),:q) OR (:names AND matches_name(fold(name)))
+                         ORDER BY fold(username)=:q DESC, fold(name)=:q DESC, name,id LIMIT 21""",
+                      {"q":term,"names":not handle}).fetchall()
+    return {"people":[dict(r) for r in rows[:20]],"more":len(rows)>20}
+
+
+# Publication still requires a registered author and explicit confirmation after preview.
+MARKET_APPROVED = True
+
+
+def listing_amount(kind, data):
+    """Format validated integer rubles. Older drafts omitted the price mode."""
+    if kind == "Отдам":
+        return "Бесплатно"
+    mode = data.get("priceMode", "to" if kind == "Куплю" else "exact")
+    if mode == "negotiable":
+        return "По договорённости"
+    if mode not in ("exact","from","to","range","bargain") or (mode == "bargain" and kind != "Продам"):
+        raise Problem(400, "Выбери вариант цены.")
+
+    def rubles(key):
+        value = data.get(key)
+        if not isinstance(value,str) or not re.fullmatch(r"[1-9][0-9]{0,6}",value):
+            raise Problem(400, "Укажи целую сумму от 1 до 9 999 999 ₽.")
+        return int(value)
+
+    price = rubles("price")
+    number = f"{price:,}".replace(",", " ")
+    if mode == "range":
+        upper = rubles("priceMax")
+        if upper <= price:
+            raise Problem(400, "Верхняя граница должна быть больше нижней.")
+        number += "–" + f"{upper:,}".replace(",", " ")
+    prefix = {"from":"От ", "to":"До "}.get(mode, "")
+    return prefix + number + " ₽" + (", торг" if mode == "bargain" else "")
+
+
+def publish_listing(db, user, data):
+    if not MARKET_APPROVED or DEMO or data.get("confirm") is not True:
+        raise Problem(403, "Публикация пока отключена.")
+    uid = user["id"]
+    db.execute("BEGIN IMMEDIATE")
+    me = db.execute("SELECT wing FROM people WHERE id=?", (uid,)).fetchone()
+    if not me or me["wing"] != data.get("wing"):
+        raise Problem(409, "Проверь свой корпус и открой объявление заново.")
+    kind = data.get("kind")
+    if kind not in ("Продам","Отдам","Куплю"):
+        raise Problem(400, "Выбери тип объявления.")
+    fields = {}
+    for key, limit in (("title",60),("description",300),("when",50)):
+        value = data.get(key,"")
+        if not isinstance(value,str) or len(value)>limit:
+            raise Problem(400, "Проверь текст объявления.")
+        if any(0xD800 <= ord(char) <= 0xDFFF or char == "\0" for char in value):
+            raise Problem(400, "Проверь символы в объявлении.")
+        if key == "description":
+            lines = [" ".join(line.split()) for line in value.replace("\r\n","\n").replace("\r","\n").split("\n")]
+            fields[key] = re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+        else:
+            fields[key] = " ".join(value.split())
+    if not re.sub(r"[\u200b-\u200f\u2060\ufeff]", "", fields["title"]).strip():
+        raise Problem(400, "Добавь название.")
+    amount = listing_amount(kind,data)
+    photos = data.get("photos",[])
+    if not isinstance(photos,list) or len(photos)>10:
+        raise Problem(400, "Можно добавить до 10 фото.")
+    images = []
+    for photo in photos:
+        if not isinstance(photo,str) or len(photo)>600000:
+            raise Problem(400, "Проверь размер фото.")
+        image = base64.b64decode(photo,validate=True)
+        if not image.startswith(b"\xff\xd8\xff") or not image.endswith(b"\xff\xd9"):
+            raise Problem(400, "Нужно фото JPEG.")
+        images.append(image)
+    now = int(time.time())
+    previous = db.execute("SELECT last_attempt FROM listing_limits WHERE resident=?", (uid,)).fetchone()
+    if previous and previous[0]+300 > now:
+        wait = previous[0]+300-now
+        raise Problem(429,f"Следующее объявление можно отправить через {wait//60}:{wait%60:02d}.")
+    db.execute("INSERT OR REPLACE INTO listing_limits VALUES (?,?)",(uid,now))
+    # Reserve before network I/O. Never automatically retry an ambiguous Telegram response.
+    db.commit()
+    import bot
+    try:
+        bot.send_listing(user,kind,amount,me["wing"] if data.get("showWing") is True else None,
+                         fields,images)
+    except (OSError,ValueError,bot.HTTPException):
+        raise Problem(502,"Проверь топик перед повтором. Telegram не подтвердил публикацию.")
+    return {"ok":True}
+
+
 def api(db, route, data, user):
     uid = user["id"]
     tester = tester_account(db, user)
@@ -376,6 +505,29 @@ def api(db, route, data, user):
     registered = tester is None and db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone()
     if tester is None and not registered and route not in ("join","lookup","state"):
         raise Problem(403,"Сначала заверши регистрацию.")
+    if route == "find-people":
+        return find_people(db,data.get("query"))
+    if route == "market":
+        return publish_listing(db,user,data)
+    if route == "activity":
+        if not data:
+            return activity(db,uid)
+        db.execute("BEGIN IMMEDIATE")
+        if not db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone():
+            raise Problem(403,"Сначала заверши регистрацию.")
+        kind = data.get("kind")
+        if kind not in ("neighbor","agreement"):
+            raise Problem(400,"Неизвестное событие.")
+        if type(data.get("enabled")) is bool:
+            db.execute("""INSERT INTO activity VALUES (?,?,?,NULL) ON CONFLICT(resident,kind)
+                          DO UPDATE SET enabled=excluded.enabled, unread=NULL""",
+                       (uid,kind,data["enabled"]))
+        elif isinstance(data.get("read"),str):
+            db.execute("UPDATE activity SET unread=NULL WHERE resident=? AND kind=? AND unread=?",
+                       (uid,kind,data["read"]))
+        else:
+            raise Problem(400,"Выбери действие.")
+        return activity(db,uid)
     if route == "birthday":
         value = data.get("birthday")
         db.execute("BEGIN IMMEDIATE")
@@ -516,8 +668,12 @@ def api(db, route, data, user):
         if not room:
             capacity = room_capacity(data) if data.get("capacity") or inherited is None else inherited
             db.execute("INSERT INTO rooms VALUES (?,?,?,?)", (*key,capacity))
+        old_address = db.execute("SELECT wing,num,side FROM people WHERE id=?", (uid,)).fetchone()
         db.execute("""INSERT INTO people VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
                     wing=excluded.wing,num=excluded.num,side=excluded.side""", (uid,*profile,*key))
+        if not old_address or tuple(old_address) != key:
+            db.execute("UPDATE activity SET unread=NULL WHERE resident=?", (uid,))
+            notify(db,uid,wing,num,None,"neighbor")
         if not registered:
             now = int(time.time())
             db.execute("INSERT INTO resident_privacy(id,last_open,consent_version,consent_at) VALUES (?,?,?,?)",
@@ -573,7 +729,9 @@ def resident_state(db, uid, me, tester_id=None):
         count[scope] = len(items)
         pending[scope] = sum(uid not in json.loads(item["votes"]) for item in items)
     birthday = tester_id is None and db.execute("SELECT day_month,share_room FROM birthdays WHERE id=?", (uid,)).fetchone()
-    return dict(shareRoom=bool(birthday and birthday[1]), birthday=birthday[0] if birthday else "", agreementCount=count, agreementPending=pending,
+    return dict(activity=activity(db,uid) if tester_id is None else {},
+                marketEnabled=MARKET_APPROVED and not DEMO and tester_id is None,
+                shareRoom=bool(birthday and birthday[1]), birthday=birthday[0] if birthday else "", agreementCount=count, agreementPending=pending,
                 me=dict(me,single=single), neighbors=[dict(row) for row in rows], tester=tester_id is not None)
 
 
@@ -583,7 +741,7 @@ def load_assets():
     assets = {
         "/"+name: ((root/name).read_bytes(), mime)
         for names,mime in [
-            (("app.js","map.js","agreements.js","telegram-web-app.js"),"text/javascript"),
+            (("app.js","market.js","map.js","agreements.js","telegram-web-app.js"),"text/javascript"),
             (("style.css","map.css","agreements.css"),"text/css"),
         ]
         for name in names
@@ -665,7 +823,12 @@ class Handler(BaseHTTPRequestHandler):
             if self.headers.get_content_type() != "application/json":
                 raise Problem(415,"Нужен JSON.")
             size = int(self.headers.get("Content-Length","0"))
-            if not 0 < size <= 8192:
+            limit = 6100000 if self.path == "/api/market" and MARKET_APPROVED and not DEMO else 8192
+            if limit > 8192:
+                raw = self.headers.get("Authorization","")
+                if not raw.startswith("tma ") or not validate_init_data(raw[4:],TOKEN):
+                    raise Problem(401,"Открой приложение заново через Telegram.")
+            if not 0 < size <= limit:
                 raise Problem(400,"Некорректный запрос.")
             data = json.loads(self.rfile.read(size))
             if not isinstance(data,dict):

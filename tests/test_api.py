@@ -309,3 +309,90 @@ class ApiTest(unittest.TestCase):
             _, headers, plain = self.request(path, headers={"Accept-Encoding": "gzip;q=0"})
             self.assertNotIn("Content-Encoding", headers)
             self.assertEqual(plain, original)
+
+    def test_find_people_across_wings(self):
+        self.post("find-people", {"query":"артем"}, expected=403)
+        self.join(1,capacity=3)
+        self.join(2,dict(ROOM,wing="B"),capacity=3)
+        with closing(server.connect()) as db, db:
+            db.execute("UPDATE people SET name='Артём',username='UniqueGuy' WHERE id=2")
+        for query in ("АРТЕМ","@uniqueGUY","unique"):
+            rows=self.post("find-people", {"query":query})["people"]
+            self.assertEqual([(p["name"],p["wing"],p["num"]) for p in rows],[("Артём","B",305)])
+        for query in ("@артем","%_","@",""):
+            self.assertEqual(self.post("find-people",{"query":query})["people"],[])
+
+    def test_activity_scope_muting_and_stale_ack(self):
+        self.join(1,capacity=3)
+        token=self.join(2)["activity"]
+        self.assertEqual(token,{})
+        first=self.post("state")["activity"]["neighbor"]["unread"]
+        self.join(3,dict(ROOM,side="b"),capacity=3)
+        newer=self.post("activity",{"kind":"neighbor","read":first})["neighbor"]["unread"]
+        self.assertTrue(newer and newer!=first)
+        self.post("activity",{"kind":"neighbor","enabled":False})
+        self.join(4)
+        self.post("agreements",dict(action="propose",scope="room",address=["A",305,"a"],
+                  format=2,topic=0,text="Тихо после 23"),user_id=2)
+        events=self.post("state")["activity"]
+        self.assertEqual(events["neighbor"],dict(enabled=False,unread=None))
+        self.assertTrue(events["agreement"]["unread"])
+        self.assertNotIn("agreement",self.post("state",user_id=3)["activity"])
+        self.assertIsNone(self.join(1,dict(ROOM,num=306),capacity=3)["activity"]["agreement"]["unread"])
+        self.post("remove-profile")
+        self.assertEqual(self.join(1)["activity"],{})
+
+    @patch.object(server,"MARKET_APPROVED",False)
+    def test_market_locked_even_with_confirmation(self):
+        self.assertFalse(self.join(1,capacity=3)["marketEnabled"])
+        self.post("market",{"confirm":True},expected=403)
+
+    def test_listing_upload_confirmation_and_cooldown_without_telegram(self):
+        import base64
+        import os
+        with patch.dict(os.environ,BOT_TOKEN=TOKEN,APP_URL="https://example.test"):
+            import bot
+        image=b"\xff\xd8\xff"+b"x"*9000+b"\xff\xd9"
+        listing=dict(wing="A",kind="Продам",title="Лампа",price="700",priceMax="1500",priceMode="range",
+                     description=" Первая строка\nВторая\n\n\nПоследняя",photos=[
+            base64.b64encode(image).decode()]*10)
+        self.join(1,capacity=3)
+        with patch.object(server,"MARKET_APPROVED",True), patch.object(bot,"send_listing") as send:
+            self.post("market",listing,expected=403)
+            listing["confirm"]=True
+            self.post("market",dict(listing,photos=listing["photos"]*2),expected=400)
+            send.assert_not_called()
+            self.assertTrue(self.post("market",listing)["ok"])
+            self.post("market",listing,expected=429)
+            send.assert_called_once()
+            self.assertEqual(send.call_args.args[2],"700–1 500 ₽")
+            self.assertEqual(send.call_args.args[4]["description"],"Первая строка\nВторая\n\nПоследняя")
+            self.assertIsNone(send.call_args.args[3])
+            self.assertEqual(send.call_args.args[-1],[image]*10)
+
+    def test_listing_amount_modes(self):
+        for kind, fields, label in [
+            ("Продам",dict(price="1500"),"1 500 ₽"),
+            ("Куплю",dict(price="1500"),"До 1 500 ₽"),
+            ("Продам",dict(price="1",priceMode="from"),"От 1 ₽"),
+            ("Продам",dict(price="9999999",priceMode="to"),"До 9 999 999 ₽"),
+            ("Куплю",dict(price="200",priceMax="2500",priceMode="range"),"200–2 500 ₽"),
+            ("Продам",dict(price="800",priceMode="bargain"),"800 ₽, торг"),
+            ("Куплю",dict(priceMode="negotiable"),"По договорённости"),
+            ("Отдам",dict(price="500",priceMode="exact"),"Бесплатно"),
+        ]:
+            with self.subTest(kind=kind,fields=fields):
+                self.assertEqual(server.listing_amount(kind,fields),label)
+        for fields in [dict(priceMode="other",price="1"),dict(priceMode="bargain",price="100"),
+                       dict(priceMode="range",price="500"),dict(priceMode="range",price="500",priceMax="500"),
+                       dict(priceMode="range",price="500",priceMax="100"),
+                       *[dict(price=x) for x in ("0","012","3.5","50 ₽","10000000",10,None,False)]]:
+            with self.subTest(fields=fields),self.assertRaises(server.Problem):
+                server.listing_amount("Куплю",fields)
+
+    def test_pasted_profile_link_and_reversed_name(self):
+        self.join(1,capacity=2)
+        with closing(server.connect()) as db,db:
+            db.execute("UPDATE people SET name='Иван Карпов',username='Karpov123' WHERE id=1")
+        for query in ("  Карпов   ИВАН ","https://t.me/Karpov123/","t.me/karpov123","Иван  Карпов"):
+            self.assertEqual([p["id"] for p in self.post("find-people",{"query":query})["people"]],[1])

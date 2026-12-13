@@ -18,17 +18,22 @@ TOKEN = os.environ["BOT_TOKEN"]
 URL = os.environ["APP_URL"]
 
 
-def call(method, **params):
-    if method in ("sendPhoto", "editMessageMedia"):
+def call(method, *, uploads=None, **params):
+    if uploads or method in ("sendPhoto", "editMessageMedia"):
         boundary = secrets.token_hex(16)
         body = bytearray()
         for key, value in params.items():
-            if isinstance(value, dict):
+            if isinstance(value, (dict,list)):
                 value = json.dumps(value,ensure_ascii=False)
             body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
-        body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="card"; filename="birthday.png"\r\nContent-Type: image/png\r\n\r\n'.encode())
-        body.extend((Path(__file__).parent / "static/birthday.png").read_bytes())
-        body.extend(f"\r\n--{boundary}--\r\n".encode())
+        if not uploads:
+            uploads = {"card": (Path(__file__).parent / "static/birthday.png").read_bytes()}
+        for key, image in uploads.items():
+            filename, media_type = ("birthday.png","image/png") if key=="card" else (key+".jpg","image/jpeg")
+            body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"; filename="{filename}"\r\nContent-Type: {media_type}\r\n\r\n'.encode())
+            body.extend(image)
+            body.extend(b"\r\n")
+        body.extend(f"--{boundary}--\r\n".encode())
         mime = "multipart/form-data; boundary=" + boundary
     else:
         body, mime = json.dumps(params).encode(), "application/json"
@@ -36,10 +41,36 @@ def call(method, **params):
                   data=bytes(body), headers={"Content-Type":mime})
     with urlopen(req, timeout=40) as response:
         payload = json.load(response)
-        expected = {"getUpdates": list, "getChat": dict, "sendMessage": dict, "sendPhoto": dict, "editMessageMedia": dict}.get(method, bool)
+        expected = {"sendMediaGroup": list, "getUpdates": list, "getChat": dict, "sendMessage": dict, "sendPhoto": dict, "editMessageMedia": dict}.get(method, bool)
         if not isinstance(payload, dict) or not isinstance(payload.get("result"), expected):
             raise ValueError("Unexpected Telegram response")
         return payload["result"]
+
+
+def send_listing(user, kind, amount, wing, fields, images):
+    if not server.MARKET_APPROVED or server.DEMO:
+        raise ValueError("Marketplace disabled")
+    lines = [f'<b>{html.escape(amount)} · {html.escape(fields["title"])}</b>']
+    if fields["description"]:
+        lines.extend(["",html.escape(fields["description"])])
+    lines.append("")
+    place = " · ".join(filter(None, ["Корпус "+wing if wing else "",fields["when"]]))
+    if place:
+        lines.append(("📍 " if wing else "🕒 ") + html.escape(place))
+    username = user.get("username")
+    link = "https://t.me/"+username if username else f'tg://user?id={user["id"]}'
+    label = "@"+username if username else " ".join(filter(None,[user["first_name"],user.get("last_name")]))[:60]
+    lines.extend([f'💬 <a href="{html.escape(link)}">Написать · {html.escape(label)}</a>', "", "#"+kind.lower()])
+    caption = "\n".join(lines)
+    target = dict(chat_id=-1004313254279, message_thread_id=11146)
+    if not images:
+        return call("sendMessage",**target,text=caption,parse_mode="HTML",link_preview_options={"is_disabled":True})
+    uploads = {f"photo{i}":image for i,image in enumerate(images)}
+    if len(images)==1:
+        return call("sendPhoto",**target,photo="attach://photo0",uploads=uploads,caption=caption,parse_mode="HTML")
+    media = [dict(type="photo",media="attach://"+key) for key in uploads]
+    media[0].update(caption=caption,parse_mode="HTML")
+    return call("sendMediaGroup",**target,media=media,uploads=uploads)
 
 
 # Флудилка is the renamed General topic. Only this verified forum is allowed.

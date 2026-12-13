@@ -421,3 +421,102 @@ dialog::backdrop {background:#1011168a}
   .totalCard strong {font-size:22px}
   #roomList section:first-child .blockHeading {margin-top:0}
 }
+
+/* Search across buildings and quiet in-app updates */
+#roomResults {display:contents}
+#foundNote {margin-bottom:12px}
+#foundPeople .person {position:relative;margin:0}
+@media(min-width:680px) and (max-height:480px){#explore #peopleResults {grid-area:1/2/12/3}}
+#pages .unread {position:relative}
+#pages .unread::after {content:"";position:absolute;top:6px;right:24%;background:var(--signal);width:8px;height:8px;border-radius:50%}
+#pages .unread[aria-current]::after {background:#191716}
+#activityPanel,#handover {border-radius:16px;background:var(--field);padding:10px 15px}
+#activityPanel {margin-top:14px}
+:is(#handover,#activityPanel) summary {margin:-10px 0;display:flex;align-items:center;gap:10px;font-size:15px;font-weight:610;min-height:54px;list-style:none}
+:is(#handover,#activityPanel) summary::-webkit-details-marker {display:none}
+:is(#handover,#activityPanel) summary::after {content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.7px 1.7px 0;transform:rotate(45deg);margin-left:auto}
+:is(#handover,#activityPanel)[open] summary::after {transform:rotate(225deg)}
+#activityCount:not(:empty) {border-radius:99px;background:var(--tint);color:var(--tint-ink);padding:1px 7px}
+#activityPanel label,#handover label:has(input[type=checkbox]) {display:flex;align-items:center;min-height:48px;gap:7px;font-weight:520}
+#activityPanel input {margin-left:auto}
+#activityPanel .hint {margin:8px 0}
+#events strong {display:block;font-size:15px;margin-top:8px}
+#events button {display:block;text-align:left}
+#activityError,#photoError {font-size:14px;color:var(--action)}
+
+/* Marketplace */
+#openMarket {display:flex;align-items:center;gap:5px;border-radius:24px;padding:0 12px;background:var(--tint);color:var(--tint-ink);min-height:40px}
+@media(max-width:365px){#directory h2 {font-size:22px}#openMarket {padding:0 9px;font-size:13px}}
+#market .roomsTitle {margin-bottom:8px}
+#market .roomsTitle .link {min-height:44px;display:inline-flex;align-items:center;gap:4px;text-decoration:none}
+#marketTitle {outline:none}
+#draftNote {margin:-8px 0 16px}
+#listing {display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
+#marketKinds span {font-size:15px;min-height:44px;height:auto;padding:7px 4px}
+#listing textarea {display:block;width:100%;margin-top:7px;border:1px solid var(--line);border-radius:14px;background:var(--field);padding:12px 14px;resize:vertical;font-size:16px;caret-color:var(--action)}
+#listing textarea::placeholder {font-weight:400;color:var(--muted)}
+#listing label,#listing input {display:block}
+#listing #handover label:has(input[type=checkbox]) {display:flex}
+#handover[open] {padding-bottom:14px}
+#handoverSummary {display:block;color:var(--muted);font-weight:480;font-size:13px}
+#handover:not([open]) #handoverSummary:not(:empty) {padding:2px 0 7px}
+#handover[open] #handoverSummary {display:none}
+:is(#handover,#activityPanel)[open] summary {margin-bottom:0}
+#listing .descriptionLabel,.priceHeader,#photoUndo,#discardDialog form,#photoViewer>div {display:flex;align-items:center;justify-content:space-between;gap:8px}
+#descriptionCount {font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.priceHeader {min-height:44px;margin:-9px 0 -3px}
+#listing .priceMode {display:inline-flex;align-items:center;gap:4px;position:relative;min-height:44px;color:var(--action)}
+.priceMode select {position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;padding:0;cursor:pointer}
+.priceMode:has(:focus-visible) {outline:2px solid var(--action);outline-offset:1px;border-radius:8px}
+#amounts {display:flex;gap:8px}
+#listing .money {display:flex;align-items:center;gap:6px;flex:1;min-width:0;padding:0 13px;background:var(--field);border:1px solid var(--line);border-radius:14px;color:var(--muted);font-weight:520;font-size:16px}
+#listing .money input {flex:1;width:100%;min-width:0;height:47px;font-variant-numeric:tabular-nums;background:none;outline:none;border:none;margin:0;padding:0;color:var(--ink)}
+#listing .money:focus-within {outline:2px solid var(--action);outline-offset:2px}
+#listing .money:has([aria-invalid=true]),#listing #itemTitle[aria-invalid=true] {border-color:var(--action)}
+#listing .money span:empty {display:none}
+@media(max-width:380px){#amounts:has(#itemPriceMax:enabled){flex-direction:column}}
+#listing [role=alert]:not(:empty) {margin-top:8px;font-size:14px;color:var(--action)}
+#addPhotos {width:100%;display:flex;align-items:center;gap:10px;border:1px dashed var(--action);background:var(--tint);color:var(--tint-ink);padding:14px 16px;border-radius:16px;font-weight:620;font-size:15px;text-align:left}
+#addPhotos svg {flex:none}
+#addPhotos:disabled {background:var(--soft);color:var(--muted);border:1px solid transparent;opacity:1}
+#photoCount {margin-left:auto;font-variant-numeric:tabular-nums;text-align:right}
+#pictureTray {display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:7px;margin-bottom:10px}
+#pictureTray:empty,#album:empty,#postDescription:empty {display:none}
+#pictureTray>div {position:relative;aspect-ratio:1}
+#pictureTray button:first-child,#pictureTray img {display:block;width:100%;height:100%;object-fit:cover;border-radius:13px}
+#pictureTray button:first-child {position:absolute;inset:0}
+#pictureTray>div:first-child img {outline:3px solid var(--signal);outline-offset:-3px}
+#pictureTray button+button {display:grid;place-items:center;position:absolute;right:0;top:0;width:44px;height:44px;color:white}
+#pictureTray button+button svg {background:#151515ba;border-radius:50%;box-sizing:content-box;padding:6px}
+#photoHint {margin-top:8px}
+#photoUndo {font-size:14px}
+#discardListing {color:var(--muted);justify-self:center;margin-top:-10px}
+#discardDialog h3 {margin-top:0}
+#discardDialog form {margin-top:14px}
+#discardDialog [value=cancel] {color:var(--ink)}
+#marketPreview {max-width:440px;margin:auto}
+#post {background:var(--field);overflow:hidden;border-radius:18px 18px 18px 5px;box-shadow:var(--shadow)}
+#album {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:2px}
+#album button {grid-column:span 3;aspect-ratio:1.28;overflow:hidden;position:relative}
+#album button:focus-visible {outline-offset:-3px}
+#album img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+#album[data-count="3"] button:first-child {grid-column:1/-1;aspect-ratio:1.85}
+#album[data-count="1"] button {grid-column:1/-1;aspect-ratio:auto}
+#album[data-count="1"] img {position:static;height:auto;max-height:400px;object-fit:contain}
+#album:is([data-count="6"],[data-count="9"]) button,
+#album:is([data-count="5"],[data-count="8"]) button:nth-child(n+3),
+#album:is([data-count="7"],[data-count="10"]) button:nth-child(n+5) {grid-column:span 2}
+#photoViewer {width:min(95vw,680px);padding:0 16px 10px}
+#fullPhoto {display:block;max-height:calc(90dvh - 110px);width:100%;object-fit:contain}
+#post .caption {padding:14px 16px;line-height:1.38}
+#postHeading {display:block;font-size:18px;margin-bottom:14px}
+#postDescription {margin-bottom:14px;white-space:pre-wrap}
+#postContact,#postKind {color:#1773aa}
+[data-theme=dark] :is(#postContact,#postKind) {color:#70bef5}
+#postKind {margin-top:12px}
+#postNotice {margin:16px 0 6px}
+#editListing {min-height:44px}
+@media(hover:hover) and (pointer:fine) {
+  #market .link:hover,.priceMode:hover {text-decoration:underline;text-underline-offset:3px}
+  #addPhotos:enabled:hover {border-style:solid}
+}

@@ -655,3 +655,191 @@ test("admin navigation, a long resident name, cancellation and removal in a disp
   await expect(page.locator("#capacityConflicts")).toBeVisible();
   expect(errors).toEqual([]);
 });
+
+test("market keeps photos local, switches covers and waits for explicit publication", async ({page,request},testInfo)=>{
+  const offset=projectOffset(testInfo);
+  const user={id:11201+offset,first_name:"Аня",username:"username"};
+  await join(request,user,315+offset,"B");
+  const errors=await start(page,user);
+  const sent=[];
+  page.on("request",r=>{if(r.url().includes("/api/market"))sent.push(r.url());});
+  await page.click("#openMarket");
+  await page.getByText("Отдам",{exact:true}).click();
+  await expect(page.locator("#itemPrice")).toBeHidden();
+  await page.getByText("Продам",{exact:true}).click();
+  const files=Array.from({length:11},(_,i)=>({
+    name:i+".svg",mimeType:"image/svg+xml",
+    buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="80"><rect width="100%" height="100%" fill="rgb('+i*24+',70,50)"/></svg>')
+  }));
+  await page.setInputFiles("#photos",files);
+  await expect(page.locator("#pictureTray img")).toHaveCount(10);
+  await expect(page.locator("#photoError")).toContainText("10 фото");
+  const second=await page.locator("#pictureTray img").nth(1).getAttribute("src");
+  await page.getByRole("button",{name:"Сделать фото 2 первым",exact:true}).click();
+  await page.fill("#itemTitle","Настольная лампа");
+  await page.fill("#itemPrice","700");
+  await page.fill("#itemDescription","Три режима яркости, есть USB. Пользовалась один семестр, всё работает.");
+  await page.click("#handover summary");
+  await page.check("#showWing");
+  await page.fill("#itemWhen","сегодня после 18:00");
+  await page.click("#listing .primary");
+  await expect(page.locator("#album img")).toHaveCount(10);
+  await expect(page.locator("#album img").first()).toHaveAttribute("src",second);
+  await expect(page.locator("#postHeading")).toHaveText("700 ₽ · Настольная лампа");
+  await expect(page.locator("#postPlace")).toContainText("Корпус B");
+  await expect(page.locator("#post")).not.toContainText(String(315+offset));
+  await expect(page.locator("#publish")).toBeVisible();
+  await page.evaluate(()=>window.telegramBack());
+  await page.getByRole("button",{name:"Удалить фото 1",exact:true}).click();
+  await expect(page.locator("#pictureTray img")).toHaveCount(9);
+  expect(sent).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
+test("global resident search and activity preferences",async({page,request},testInfo)=>{
+  const offset=projectOffset(testInfo);
+  const user={id:11301+offset,first_name:"Игорь"};
+  await join(request,user,317+offset,"B");
+  await join(request,{id:11311+offset,first_name:"Новый сосед"},317+offset,"B","b");
+  await join(request,{id:11321+offset,first_name:"Артём",username:"art_person"+offset},312+offset,"D");
+  const errors=await start(page,user);
+  await page.click('[data-page="explore"]');
+  await page.click("#toggleRoomSearch");
+  await page.fill("#roomQuery","@ART_PERSON"+offset);
+  await expect(page.locator("#foundPeople")).toContainText("D · "+(312+offset));
+  await page.fill("#roomQuery","артем");
+  await expect(page.locator("#foundPeople")).toContainText("Артём");
+  await page.fill("#roomQuery",String(317+offset));
+  await expect(page.locator("#roomList")).toContainText(String(317+offset));
+  await page.click('[data-page="profile"]');
+  await page.click("#activityPanel summary");
+  await expect(page.locator("#activityCount")).toHaveText("1");
+  await expect(page.locator("#events")).toContainText("появился сосед");
+  await page.click("#events button");
+  await expect(page.locator("#events")).toBeEmpty();
+  await page.uncheck("#neighborAlert");
+  await expect(page.locator("#activityPanel")).not.toHaveAttribute("inert","");
+  await page.reload();
+  await page.click('[data-page="profile"]');
+  await page.click("#activityPanel summary");
+  await expect(page.locator("#neighborAlert")).not.toBeChecked();
+  expect(errors).toEqual([]);
+});
+
+test("prices preserve intent, whitespace and draft navigation at 320px",async({page,request},testInfo)=>{
+  const offset=projectOffset(testInfo);
+  const user={id:11501+offset,first_name:"Иван"};
+  await join(request,user,311+offset,"B");
+  const errors=await start(page,user);
+  await page.setViewportSize({width:320,height:568});
+  await page.click('#openMarket');
+  const price=page.locator('#itemPrice'), upper=page.locator('#itemPriceMax'), mode=page.locator('#priceMode');
+  const preview=async text=>{
+    await page.click('#showListing');
+    await expect(page.locator('#postHeading')).toHaveText(text+' · Лампа');
+    await expect(page.locator('#publish')).toBeVisible();
+    await expect(page.locator('#marketTitle')).toBeFocused();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+    await page.click('#editListing');
+  };
+  await page.click('#showListing');
+  await expect(page.locator('#itemTitle')).toBeFocused();
+  await page.fill('#itemTitle','Лампа');
+  await page.fill('#itemDescription','Первая строка\nВторая строка\n\nЕщё абзац');
+  for(const amount of ['10 000 000 ₽','10000000','-120','0','15.99','1 2','9,40']){
+    await price.fill(amount);
+    await page.click('#showListing');
+    await expect(price).toHaveValue(amount);
+    await expect(price).toHaveAttribute('aria-invalid','true');
+    await expect(page.locator('#priceError')).toBeVisible();
+  }
+  await price.fill('1 500 ₽');
+  await preview('1 500 ₽');
+  await expect(page.locator('#postDescription')).toHaveJSProperty('textContent','Первая строка\nВторая строка\n\nЕщё абзац');
+  for(const [selection,heading] of [['from','От 1 500 ₽'],['to','До 1 500 ₽'],['bargain','1 500 ₽, торг']]){
+    await mode.selectOption(selection);
+    await preview(heading);
+  }
+  await mode.selectOption("range");
+  await upper.fill('1000');
+  await page.click('#showListing');
+  await expect(upper).toBeFocused();
+  await expect(page.locator('#priceError')).toContainText('больше');
+  await upper.fill('2500');
+  await preview('1 500–2 500 ₽');
+  await price.fill('1600');
+  await upper.fill('2700');
+  await preview('1 600–2 700 ₽');
+  await price.fill('1500');
+  await upper.fill('2500');
+  await mode.selectOption('to');
+  await preview('До 2 500 ₽');
+  await mode.selectOption('range');
+  await preview('1 500–2 500 ₽');
+  await mode.selectOption('negotiable');
+  await expect(price).toBeHidden();
+  await preview('По договорённости');
+  await page.getByText('Отдам',{exact:true}).click();
+  await expect(mode).toBeHidden();
+  await preview('Бесплатно');
+  await page.getByText('Куплю',{exact:true}).click();
+  await expect(mode).toHaveValue('to');
+  await price.fill('850');
+  await preview('До 850 ₽');
+  await page.click('#discardListing');
+  await page.click('#discardDialog [value=cancel]');
+  await expect(price).toHaveValue('850');
+  await page.click('#discardListing');
+  await page.click('#discardDialog [value=discard]');
+  await expect(price).toHaveValue('');
+  await expect(page.locator('#marketKinds input').first()).toBeChecked();
+  await expect(mode).toHaveValue('exact');
+  await expect(page.locator('#itemTitle')).toHaveValue('');
+  expect(errors).toEqual([]);
+});
+
+test("photo recovery, one-photo layout, viewer and paste",async({page,request},testInfo)=>{
+  const offset=projectOffset(testInfo);
+  const user={id:11601+offset,first_name:"Кира"};
+  await join(request,user,309+offset,"B");
+  const errors=await start(page,user);
+  await page.click('#openMarket');
+  const picture={name:"sample.svg",mimeType:"image/svg+xml",
+    buffer:Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="160" height="100"><rect width="100%" height="100%" fill="green"/></svg>')};
+  const broken={name:"broken.jpg",mimeType:"image/jpeg",buffer:Buffer.from("invalid")};
+  await page.setInputFiles('#photos',[picture]);
+  await expect(page.locator('#pictureTray img')).toHaveCount(1);
+  await page.fill('#itemTitle','Лампа');
+  await page.locator('#itemPrice').evaluate(input=>{
+    const event=new Event('paste',{cancelable:true});
+    Object.defineProperty(event,'clipboardData',{value:{getData:()=> 'от 1 200 до 2 500 ₽'}});
+    input.dispatchEvent(event);
+  });
+  await expect(page.locator('#priceMode')).toHaveValue('range');
+  await page.click('#handover summary');
+  await page.fill('#itemWhen','после 17:00');
+  await page.click('#handover summary');
+  await expect(page.locator('#handoverSummary')).toContainText('после 17:00');
+  await page.click('#showListing');
+  await expect(page.locator('#postPlace')).toHaveText('🕒 после 17:00');
+  await expect(page.locator('#postHeading')).toHaveText('1 200–2 500 ₽ · Лампа');
+  expect(await page.locator('#album').evaluate(el=>el.clientWidth-el.querySelector('img').clientWidth)).toBeLessThan(2);
+  await page.click('#album button');
+  await expect(page.locator('#fullPhoto')).toBeVisible();
+  await page.evaluate(()=>window.telegramBack());
+  await expect(page.locator('#photoViewer')).toBeHidden();
+  await page.click('#editListing');
+  await page.setInputFiles('#photos',[broken,...Array(9).fill(picture)]);
+  await expect(page.locator('#pictureTray img')).toHaveCount(10);
+  await expect(page.locator('#photoError')).toContainText('Не удалось');
+  await page.getByRole('button',{name:'Удалить фото 2',exact:true}).click();
+  await expect(page.locator('#pictureTray img')).toHaveCount(9);
+  await page.click('#photoUndo button');
+  await expect(page.locator('#pictureTray img')).toHaveCount(10);
+  await page.click('#showListing');
+  await page.locator('#album button').first().click();
+  await page.click('#prevPhoto');
+  await expect(page.locator('#photoNumber')).toHaveText('10 из 10');
+  await page.click('#closePhoto');
+  expect(errors).toEqual([]);
+});
