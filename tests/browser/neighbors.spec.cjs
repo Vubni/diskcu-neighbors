@@ -459,7 +459,8 @@ test("single-room neighbors show once, search the entire floor and open the righ
   await expect(page.locator("#tabs button")).toHaveCount(2);
   await expect(page.locator("#list")).toContainText(neighbor.first_name);
   await page.click("#agreementEntry");
-  await expect(page.locator(".agRow")).toHaveCount(8);
+  await expect(page.locator(".agRow")).toHaveCount(7);
+  await expect(page.locator("#agreements")).not.toContainText("Мусор");
   await expect(page.locator("[data-scope]")).toHaveCount(0);
   await pressBack(page);
   await page.locator("#tabs button").last().click();
@@ -526,7 +527,7 @@ test("block agreements handle long Unicode text, peer confirmation and late refr
   await page.setViewportSize({ width: 320, height: 568 });
   await expect(page.locator("#agreementEntry")).toContainText("Для блока");
   await page.click("#agreementEntry");
-  await page.click('[data-topic="3"]');
+  await page.click('[data-topic="5"]');
   await page.click('[data-mode-choice="custom"]');
   const msg = "📚\n" + "расписание".repeat(49) + "до 22:00";
   expect(Array.from(msg)).toHaveLength(500);
@@ -539,17 +540,17 @@ test("block agreements handle long Unicode text, peer confirmation and late refr
   await expect(page.locator(".agQuote p")).toHaveText(msg);
   await expectFits(page);
   await pressBack(page);
-  await expect(page.locator('[data-topic="3"]')).toContainText("1 из 2");
+  await expect(page.locator('[data-topic="5"]')).toContainText("1 из 2");
   const other = await context.newPage();
   const peerErrors = await start(other, peer);
   await expect(other.locator("#agreementEntry")).toContainText("Ждут ответа");
   await other.click("#agreementEntry");
-  await other.click('[data-topic="3"]');
+  await other.click('[data-topic="5"]');
   await other.click('[data-action="confirm"]');
   await expect(other.locator(".agQuote")).toContainText("Договорились");
   await other.close();
   await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-  await expect(page.locator('[data-topic="3"]')).toContainText(msg);
+  await expect(page.locator('[data-topic="5"]')).toContainText(msg);
   await expectFits(page);
   await pressBack(page);
   await expect(page.locator("#agreementEntry")).not.toHaveClass(/awaitingResponse/);
@@ -715,7 +716,7 @@ test("global resident search and activity preferences",async({page,request},test
   await page.click("#activityPanel summary");
   await expect(page.locator("#activityCount")).toHaveText("1");
   await expect(page.locator("#events")).toContainText("появился сосед");
-  await page.click("#events button");
+  await page.click("#events .noticeRead");
   await expect(page.locator("#events")).toBeEmpty();
   await page.uncheck("#neighborAlert");
   await expect(page.locator("#activityPanel")).not.toHaveAttribute("inert","");
@@ -841,5 +842,52 @@ test("photo recovery, one-photo layout, viewer and paste",async({page,request},t
   await page.click('#prevPhoto');
   await expect(page.locator('#photoNumber')).toHaveText('10 из 10');
   await page.click('#closePhoto');
+  expect(errors).toEqual([]);
+});
+
+test("agreement notices open the correct section, keep the other unread and show the final result",async({page,request},info)=>{
+  const offset=projectOffset(info), num=401+offset;
+  const me={id:12810+offset,first_name:"Ира"}, peer={id:12820+offset,first_name:"Илья"};
+  await join(request,me,num,"C");
+  await join(request,peer,num,"C");
+  const send=async(user,scope,topic,fields)=>{
+    const res=await request.post("/api/agreements",{
+      headers:{Authorization:"tma "+signedInitData(user)},
+      data:{address:["C",num,"a"],format:2,scope,topic,...fields}
+    });
+    await expect(res).toBeOK();
+    return (await res.json()).items[topic];
+  };
+  for(let i=0;i<4;i++){
+    const row=await send(peer,"room",i,{action:"propose",text:"Вариант "+i});
+    if(i<3)await send(me,"room",i,{action:"confirm",revision:row.revision});
+  }
+  await send(peer,"block",6,{action:"propose",choices:[0,1]});
+  await page.setViewportSize({width:320,height:568});
+  const errors=await start(page,me);
+  await page.click('[data-page="profile"]');
+  await page.click("#activityPanel summary");
+  await expect(page.locator("#activityCount")).toHaveText("3");
+  await page.uncheck("#telegramAlert");
+  await expect(page.locator("#activityPanel")).not.toHaveAttribute("inert","");
+  await page.locator("#events button").filter({hasText:"Обсудить в блоке"}).click();
+  await expect(page.locator(".agRow")).toHaveCount(3);
+  await expect(page.locator("#agreements")).not.toContainText("Тишина");
+  await expectFits(page);
+  await expect(page.locator("#activityCount")).toHaveText("2");
+  await page.goto("/?open=room");
+  await expect(page.locator(".agRow")).toHaveCount(4);
+  await expect(page.locator("#agreements")).not.toContainText("Продукты");
+  await page.click('[data-topic="3"]');
+  await page.click('[data-action="confirm"]');
+  await page.getByText("Посмотреть итог").click();
+  await expect(page.locator(".agHero.agReady")).toContainText("4 из 4");
+  await expect(page.locator("#agreements")).toContainText("Обсуждено");
+  await expectFits(page);
+  await pressBack(page);
+  await expect(page.locator("#agreementEntry")).toHaveClass(/agReady/);
+  await page.click('[data-page="profile"]');
+  await page.click("#activityPanel summary");
+  await expect(page.locator("#telegramAlert")).not.toBeChecked();
   expect(errors).toEqual([]);
 });

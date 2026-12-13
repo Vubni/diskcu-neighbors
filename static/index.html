@@ -181,10 +181,12 @@
 <div class="sectionHead"><span id="occupancy" aria-live="polite"></span><button class="link" id="edit">Сменить комнату</button></div>
 <details id="activityPanel" hidden>
 <summary><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10a7 7 0 0 1 14 0q0 5 2 7H3q2-2 2-7M10 20q2 3 4 0"/></svg>Уведомления<span id="activityCount"></span></summary>
-<div id="events"></div>
-<p class="hint">Показывать в приложении</p>
-<label>Новые соседи в блоке<input type="checkbox" id="neighborAlert" role="switch"></label>
-<label>Предложения договорённостей<input type="checkbox" id="agreementAlert" role="switch"></label>
+<div id="events" aria-live="polite"></div>
+<p class="hint" id="noActivity">Новых уведомлений нет</p>
+<label>Состав блока<input type="checkbox" id="neighborAlert" role="switch"></label>
+<label>Договорённости<input type="checkbox" id="agreementAlert" role="switch"></label>
+<label>Писать в Telegram<input type="checkbox" id="telegramAlert" role="switch" aria-describedby="telegramHint"></label>
+<p class="hint" id="telegramHint">Бот пришлёт выбранные уведомления в личные сообщения. С 22 до 9 по Москве — без звука.</p>
 <p id="activityError" role="alert"></p></details>
 <details id="birthdayPanel" hidden>
 <summary><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20v-9h18v9zM2 20h20M6 11V8m6 3V8m6 3V8M6 5V3m6 2V3m6 2V3M3 15q2.25-2 4.5 0t4.5 0 4.5 0 4.5 0"/></svg>День рождения <span id="birthdayCurrent"></span></summary>

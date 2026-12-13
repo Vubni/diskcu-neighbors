@@ -139,6 +139,7 @@ def setup():
         if "share_room" not in {r[1] for r in db.execute("PRAGMA table_info(birthdays)")}:
             db.execute("ALTER TABLE birthdays ADD COLUMN share_room INTEGER NOT NULL DEFAULT 0")
         setup_privacy(db)
+        setup_activity(db)
         setup_agreements(db)
         db.execute("""CREATE TABLE IF NOT EXISTS testers (
             username TEXT PRIMARY KEY COLLATE NOCASE,
@@ -215,6 +216,39 @@ def conflicts(db):
     ]
 
 
+# One unread event per section doubles as the durable Telegram queue. Reading
+# or replacing it cancels the pending delivery. Old unread markers stay local.
+def setup_activity(db):
+    columns = {r["name"] for r in db.execute("PRAGMA table_info(activity)")}
+    for name, spec in (("event","TEXT"), ("created","INTEGER"), ("due","INTEGER"),
+                       ("sent","INTEGER"), ("attempts","INTEGER DEFAULT 0")):
+        if name not in columns:
+            db.execute(f"ALTER TABLE activity ADD COLUMN {name} {spec}")
+    db.execute("""INSERT OR IGNORE INTO activity(resident,kind,enabled)
+                  SELECT resident,'block',0 FROM activity WHERE kind='agreement' AND enabled=0""")
+    db.execute("CREATE INDEX IF NOT EXISTS activity_delivery ON activity(due) WHERE due IS NOT NULL")
+    db.execute("CREATE TABLE IF NOT EXISTS agreement_launch (id INTEGER PRIMARY KEY CHECK(id=1))")
+
+
+QUEUE_EVENT = """ON CONFLICT(resident,kind) DO UPDATE SET
+    event=excluded.event, unread=excluded.unread, created=excluded.created, attempts=0,
+    due=max(excluded.due,coalesce(activity.sent,0)+
+        CASE WHEN excluded.event='ready' THEN 0 ELSE 300 END)
+    WHERE activity.enabled=1"""
+
+
+def agreement_topics(area):
+    if area == "single":
+        return range(7)
+    return range(4,7) if area == "block" else range(4)
+
+
+def agreement_progress(rows, area, total):
+    topics = agreement_topics(area)
+    return sum(i in rows and total >= 2 and len(json.loads(rows[i]["votes"])) == total
+               for i in topics)
+
+
 def setup_agreements(db):
     db.execute("""CREATE TABLE IF NOT EXISTS agreements (
         wing TEXT NOT NULL, num INTEGER NOT NULL, area TEXT NOT NULL,
@@ -230,9 +264,28 @@ def setup_agreements(db):
         ("update", "WHEN (OLD.wing,OLD.num,OLD.side)!=(NEW.wing,NEW.num,NEW.side)",
          f"(({affected('OLD')}) != ({affected('NEW')}))"),
     ]:
+        actor = "OLD.id" if event=="delete" else "NEW.id"
+        departure = ""
+        if event in ("delete","update"):
+            leaves_block = "1" if event=="delete" else "(OLD.wing,OLD.num)!=(NEW.wing,NEW.num)"
+            departure = f"""
+            INSERT INTO activity(resident,kind,event,unread,created,due)
+            SELECT id,'neighbor','left',hex(randomblob(8)),strftime('%s','now'),strftime('%s','now')+30
+            FROM people WHERE wing=OLD.wing AND num=OLD.num AND id!=OLD.id AND {leaves_block}
+            {QUEUE_EVENT};"""
         db.execute(f"DROP TRIGGER IF EXISTS agreement_members_{event}")
         db.execute(f"""CREATE TRIGGER agreement_members_{event}
             AFTER {event} ON people {condition} BEGIN
+            {departure}
+            INSERT INTO activity(resident,kind,event,unread,created,due)
+            SELECT p.id,CASE WHEN g.area='block' THEN 'block' ELSE 'agreement' END,
+                   'reset',hex(randomblob(8)),strftime('%s','now'),strftime('%s','now')+30
+            FROM people p JOIN (
+                SELECT DISTINCT wing,num,area FROM agreements WHERE ({changed})
+                  AND topic!=7 AND (area='single' OR (area='block')=(topic>=4))
+            ) g ON p.wing=g.wing AND p.num=g.num AND (g.area IN ('block','single') OR p.side=g.area)
+            WHERE p.id!={actor}
+            {QUEUE_EVENT};
             UPDATE agreements SET votes='[]', prior=NULL, revision=hex(randomblob(16))
               WHERE {changed};
             DELETE FROM agreements WHERE ({changed}) AND NOT EXISTS (
@@ -315,12 +368,14 @@ def agreement_api(db, data, uid, tester=None):
     if tester_id is not None:
         total = max(2, total)
     rows = agreement_rows(db, wing, num, area, tester_id)
+    topics = () if scope=="block" and is_single(wing,num) else agreement_topics(area)
+    kind = "block" if scope == "block" else "agreement"
     action = data.get("action","list")
     supports_text = data.get("format") == 2
     legacy_topics = range(4) if scope == "room" else range(4,8)
     if action != "list":
         topic = data.get("topic")
-        if (type(topic) != int or not 0 <= topic < len(AGREEMENT_CHOICE_LIMITS) or
+        if (type(topic) != int or topic not in topics or
                 (not supports_text and topic not in legacy_topics)):
             raise Problem(400,"Неизвестная тема.")
         if total < 2:
@@ -340,7 +395,8 @@ def agreement_api(db, data, uid, tester=None):
                 else:
                     db.execute("INSERT OR REPLACE INTO agreements VALUES (?,?,?,?,?,?,hex(randomblob(16)),?)",
                                (wing,num,area,topic,values,prior,json.dumps([uid])))
-                    notify(db,uid,wing,num,area if area in ("a","b") else None,"agreement")
+                    notify(db,uid,wing,num,area if area in ("a","b") else None,kind,
+                           "change" if row else "proposal")
         elif action == "confirm" and row:
             if tester_id is not None:
                 db.execute("""INSERT OR IGNORE INTO tester_agreements
@@ -355,6 +411,13 @@ def agreement_api(db, data, uid, tester=None):
         else:
             raise Problem(400,"Неизвестное действие.")
         rows = agreement_rows(db, wing, num, area, tester_id)
+        if tester_id is None:
+            complete = agreement_progress(rows,area,total)==len(topics)
+            if not complete and all(
+                    uid in json.loads(rows[i]["votes"]) for i in topics if i in rows):
+                clear_activity(db,uid,kind)
+            if complete and action=="confirm" and uid not in json.loads(row["votes"]):
+                notify(db,None,wing,num,area if area in ("a","b") else None,kind,"ready")
     items = {}
     for topic, row in rows.items():
         if not supports_text and topic not in legacy_topics:
@@ -368,20 +431,57 @@ def agreement_api(db, data, uid, tester=None):
                             revision=row["revision"])
         if "tester_id" in row.keys():
             items[topic]["test"] = True
-    return dict(total=total,items=items)
+    return dict(total=total,items=items,topics=list(topics),
+                activity=activity(db,uid) if tester_id is None else {})
 
 
-def notify(db, uid, wing, num, side, kind):
-    db.execute("""INSERT INTO activity(resident,kind,unread)
-                  SELECT id,?,hex(randomblob(8)) FROM directory_people
-                  WHERE wing=? AND num=? AND id!=? AND (? IS NULL OR side=?)
-                  ON CONFLICT(resident,kind) DO UPDATE SET unread=excluded.unread
-                  WHERE activity.enabled=1""", (kind,wing,num,uid,side,side))
+def notify(db, uid, wing, num, side, kind, event="joined"):
+    now = int(time.time())
+    db.execute(f"""INSERT INTO activity(resident,kind,event,unread,created,due)
+                   SELECT id,?,?,hex(randomblob(8)),?,? FROM directory_people
+                   WHERE wing=? AND num=? AND id IS NOT ? AND (? IS NULL OR side=?)
+                   {QUEUE_EVENT}""", (kind,event,now,now+30,wing,num,uid,side,side))
+
+
+def clear_activity(db, uid, kind=None):
+    db.execute("""UPDATE activity SET unread=NULL,event=NULL,due=NULL
+                  WHERE resident=? AND (? IS NULL OR kind=?)""",(uid,kind,kind))
+
+
+def notice_copy(kind, event):
+    if kind=="neighbor":
+        if event=="left":
+            return ("Список соседей изменился", "Кто-то сменил адрес или снялся с регистрации.", "Посмотреть соседей")
+        return ("В блоке появился сосед", "Можно познакомиться и написать друг другу в Telegram.", "Посмотреть соседей")
+    room = kind=="agreement"
+    group = "комнате" if room else "блоке"
+    target = "комнаты" if room else "блока"
+    if event=="ready":
+        return (f"Все в {group} договорились", "Вы подтвердили все пункты. Теперь их можно найти в разделе «Обсуждено».",
+                f"Итоги для {target}")
+    if event=="launch":
+        question = "Во сколько гасим свет? Как предупреждаем о гостях?" if room else "Кто первым идёт в ванную? Как делим полки в холодильнике?"
+        return ("Давайте договоримся о быте", question+"\n\nВыбери тему и предложи свой вариант. Когда все согласятся, я пришлю итог.",
+                f"Начать с {target}")
+    if event=="reset":
+        return (f"Состав {target} изменился", "Предложения сохранились. Теперь их нужно подтвердить заново с теми, кто живёт рядом.",
+                f"Договорённости {target}")
+    if event=="change":
+        return (f"Правка для {target}", "Соседи предложили новую формулировку. Посмотри, подходит ли она тебе.",
+                f"Посмотреть правку для {target}")
+    return (f"Предложение для {target}", "Соседи ждут твоего ответа. Можно согласиться или предложить свой вариант.",
+            f"Обсудить в {group}")
 
 
 def activity(db, uid):
-    return {r["kind"]: dict(enabled=bool(r["enabled"]), unread=r["unread"])
-            for r in db.execute("SELECT * FROM activity WHERE resident=?", (uid,))}
+    result = {}
+    for r in db.execute("SELECT * FROM activity WHERE resident=?", (uid,)):
+        item = dict(enabled=bool(r["enabled"]), unread=r["unread"])
+        if r["unread"] and r["event"]:
+            title, _, label = notice_copy(r["kind"],r["event"])
+            item.update(event=r["event"],created=r["created"],title=title,label=label)
+        result[r["kind"]] = item
+    return result
 
 
 def find_people(db, value):
@@ -516,15 +616,21 @@ def api(db, route, data, user):
         if not db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone():
             raise Problem(403,"Сначала заверши регистрацию.")
         kind = data.get("kind")
-        if kind not in ("neighbor","agreement"):
+        if kind not in ("neighbor","agreement","block","telegram"):
             raise Problem(400,"Неизвестное событие.")
         if type(data.get("enabled")) is bool:
-            db.execute("""INSERT INTO activity VALUES (?,?,?,NULL) ON CONFLICT(resident,kind)
-                          DO UPDATE SET enabled=excluded.enabled, unread=NULL""",
-                       (uid,kind,data["enabled"]))
+            kinds = ("agreement","block") if kind in ("agreement","block") else (kind,)
+            for key in kinds:
+                db.execute("""INSERT INTO activity(resident,kind,enabled) VALUES (?,?,?)
+                              ON CONFLICT(resident,kind) DO UPDATE SET enabled=excluded.enabled""",
+                           (uid,key,data["enabled"]))
+                if key=="telegram":
+                    db.execute("UPDATE activity SET due=NULL WHERE resident=?",(uid,))
+                elif not data["enabled"]:
+                    clear_activity(db,uid,key)
         elif isinstance(data.get("read"),str):
-            db.execute("UPDATE activity SET unread=NULL WHERE resident=? AND kind=? AND unread=?",
-                       (uid,kind,data["read"]))
+            db.execute("""UPDATE activity SET unread=NULL,event=NULL,due=NULL
+                          WHERE resident=? AND kind=? AND unread=?""",(uid,kind,data["read"]))
         else:
             raise Problem(400,"Выбери действие.")
         return activity(db,uid)
@@ -669,10 +775,14 @@ def api(db, route, data, user):
             capacity = room_capacity(data) if data.get("capacity") or inherited is None else inherited
             db.execute("INSERT INTO rooms VALUES (?,?,?,?)", (*key,capacity))
         old_address = db.execute("SELECT wing,num,side FROM people WHERE id=?", (uid,)).fetchone()
+        if old_address and tuple(old_address) != key:
+            if tuple(old_address)[:2]==key[:2]:
+                clear_activity(db,uid,"agreement")
+            else:
+                clear_activity(db,uid)
         db.execute("""INSERT INTO people VALUES (?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
                     wing=excluded.wing,num=excluded.num,side=excluded.side""", (uid,*profile,*key))
-        if not old_address or tuple(old_address) != key:
-            db.execute("UPDATE activity SET unread=NULL WHERE resident=?", (uid,))
+        if not old_address or tuple(old_address)[:2] != key[:2]:
             notify(db,uid,wing,num,None,"neighbor")
         if not registered:
             now = int(time.time())
@@ -724,14 +834,22 @@ def resident_state(db, uid, me, tester_id=None):
                       (uid, wing, num//100))
     pending = {}
     count = {}
+    progress = {}
     for scope, area in (("room", "single" if single else side), ("block", "block")):
-        items = agreement_rows(db, wing, num, area, tester_id).values()
+        items = agreement_rows(db, wing, num, area, tester_id)
+        topics = agreement_topics(area) if not (single and scope=="block") else ()
+        active = [items[i] for i in topics if i in items]
         count[scope] = len(items)
-        pending[scope] = sum(uid not in json.loads(item["votes"]) for item in items)
+        pending[scope] = sum(uid not in json.loads(item["votes"]) for item in active)
+        total = db.execute("""SELECT count(*) FROM people WHERE wing=? AND num=?
+                              AND (? IN ('block','single') OR side=?)""",(wing,num,area,side)).fetchone()[0]
+        progress[scope] = dict(done=agreement_progress(items,area,total) if topics else 0,
+                               total=len(topics), started=len(active))
     birthday = tester_id is None and db.execute("SELECT day_month,share_room FROM birthdays WHERE id=?", (uid,)).fetchone()
     return dict(activity=activity(db,uid) if tester_id is None else {},
                 marketEnabled=MARKET_APPROVED and not DEMO and tester_id is None,
                 shareRoom=bool(birthday and birthday[1]), birthday=birthday[0] if birthday else "", agreementCount=count, agreementPending=pending,
+                agreementProgress=progress,
                 me=dict(me,single=single), neighbors=[dict(row) for row in rows], tester=tester_id is not None)
 
 

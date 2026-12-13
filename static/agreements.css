@@ -44,15 +44,36 @@
 .agText {min-height:clamp(115px,23dvh,200px);scroll-margin-bottom:85px}
 .agRow small {white-space:pre-line}
 .agHint{font-size:13px;margin:12px 0}.agProgress{height:5px;background:var(--line);border-radius:5px;overflow:hidden;margin:16px 0 5px}.agProgress i{display:block;background:var(--action);height:100%}
+.agQuote.agReady+.agProgress i {background:var(--ag-green)}
 #agreementEntry small {color:var(--tint-ink)}
 #agreementEntry .agreementMark {background:transparent;color:var(--tint-ink);width:36px}
 .agreementMark svg {width:31px;height:31px}
-#agreementEntry.awaitingResponse small {font-weight:680}
-#agreementEntry:not(.firstAgreement,.awaitingResponse) {background:var(--field);border:1px solid var(--line)}
-#agreementEntry:not(.firstAgreement,.awaitingResponse) :is(.agreementMark,b,small) {color:var(--muted)}
-#agreementEntry.awaitingResponse .agreementMark {background:var(--signal);color:#191716}
+#agreementEntry:not(.firstAgreement,.awaitingResponse,.agReady) {background:var(--field);border:1px solid var(--line)}
+#agreementEntry:not(.firstAgreement,.awaitingResponse,.agReady) :is(.agreementMark,b,small) {color:var(--muted)}
 #agreementEntry:active,.agRow:active {opacity:.82}
 #privacyConsentRow{display:flex;align-items:flex-start;gap:10px;font-weight:450;margin:12px 0 16px}
 #form #privacyConsent{width:20px;height:20px;margin:2px 0;flex:none;accent-color:var(--action)}
 #privacyConsentRow a{color:var(--action)}
 #removeProfile{display:block}
+
+:root {--ag-green:#176042;--ag-wash:#d9f3e5}
+:root[data-theme=dark] {--ag-green:#9ceac4;--ag-wash:#173d30}
+#agreementEntry.firstAgreement,#agreementEntry.awaitingResponse {background:var(--signal);color:#191716}
+#agreementEntry:is(.firstAgreement,.awaitingResponse) :is(small,.agreementMark) {color:inherit;background:transparent}
+#agreementEntry strong {font-size:17px;line-height:1.24;letter-spacing:-.02em}
+#agreementEntry small {margin-top:4px;font-size:13px;font-weight:550}
+#agreementEntry b {width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none}
+#agreementEntry:is(.firstAgreement,.awaitingResponse) b {background:#191716;color:#fff}
+#agreementEntry.agReady,.agHero.agReady,.agQuote.agReady,.notice.agReady {background:var(--ag-wash);color:var(--ag-green);border:0}
+#agreementEntry.agReady :is(.agreementMark,b,small),.notice.agReady strong {color:var(--ag-green)}
+.agHero h2 {margin-top:0}
+.agSteps {display:flex;gap:4px;margin-top:16px}
+.agSteps i {flex:1;background:var(--field);height:5px;border-radius:4px}
+.agSteps .filled {background:var(--action)}
+.agReady .agSteps .filled {background:var(--ag-green)}
+.agArchive {margin-top:24px;color:var(--muted)}
+.agArchive summary {padding-block:12px}
+.agArchive p {white-space:pre-wrap;overflow-wrap:anywhere}
+.agPending {display:inline-block;min-width:20px;border-radius:50%;background:var(--signal);color:#191716;font-size:13px}
+#tabs .hasProposal {position:relative}
+#tabs .hasProposal::after {content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--signal)}
