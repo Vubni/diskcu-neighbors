@@ -121,6 +121,13 @@ def setup():
           FOREIGN KEY (wing,num,side) REFERENCES rooms);
         """)
         db.executescript("""
+        CREATE TABLE IF NOT EXISTS bath_routines (
+          resident INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
+          routine TEXT NOT NULL);
+        CREATE TRIGGER IF NOT EXISTS bath_move AFTER UPDATE OF wing,num ON people
+        WHEN (OLD.wing,OLD.num)!=(NEW.wing,NEW.num) BEGIN
+          DELETE FROM bath_routines WHERE resident=OLD.id;
+        END;
         CREATE TABLE IF NOT EXISTS activity (
           resident INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
           kind TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, unread TEXT,
@@ -591,6 +598,39 @@ def publish_listing(db, user, data):
     return {"ok":True}
 
 
+def bathroom_api(db, uid, data):
+    action = data.get("action", "list")
+    db.execute("BEGIN" if action == "list" else "BEGIN IMMEDIATE")
+    me = db.execute("SELECT wing,num,side FROM people WHERE id=?", (uid,)).fetchone()
+    if not me or list(me) != data.get("address"):
+        raise Problem(403, "Адрес изменился. Открой приложение заново.")
+    wing, num, _ = me
+    if action == "routine":
+        routine = data.get("routine")
+        if routine not in ("morning", "evening", "both", ""):
+            raise Problem(400, "Выбери удобное время.")
+        if routine:
+            db.execute("INSERT OR REPLACE INTO bath_routines VALUES (?,?)", (uid, routine))
+        else:
+            db.execute("DELETE FROM bath_routines WHERE resident=?", (uid,))
+    elif action != "list":
+        raise Problem(400, "Неизвестное действие.")
+
+    residents = list(db.execute("""SELECT p.id,p.name,r.routine FROM people p
+                                   LEFT JOIN bath_routines r ON p.id=r.resident
+                                   WHERE p.wing=? AND p.num=? ORDER BY p.name,p.id""", (wing, num)))
+    routines = [dict(name=r["name"], routine=r["routine"], mine=r["id"]==uid)
+                for r in residents if r["routine"]]
+    area = "single" if is_single(wing, num) else "block"
+    row = agreement_rows(db, wing, num, area, None).get(4)
+    rule = None
+    if row:
+        accepted = len(residents) >= 2 and len(json.loads(row["votes"])) == len(residents)
+        value = row["choices"] if accepted else row["prior"]
+        rule = dict(accepted=json.loads(value) if value else None, pending=not accepted)
+    return dict(routines=routines, rule=rule)
+
+
 def api(db, route, data, user):
     uid = user["id"]
     tester = tester_account(db, user)
@@ -605,6 +645,8 @@ def api(db, route, data, user):
     registered = tester is None and db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone()
     if tester is None and not registered and route not in ("join","lookup","state"):
         raise Problem(403,"Сначала заверши регистрацию.")
+    if route == "bathroom":
+        return bathroom_api(db,uid,data)
     if route == "find-people":
         return find_people(db,data.get("query"))
     if route == "market":
@@ -859,8 +901,8 @@ def load_assets():
     assets = {
         "/"+name: ((root/name).read_bytes(), mime)
         for names,mime in [
-            (("app.js","market.js","map.js","agreements.js","telegram-web-app.js"),"text/javascript"),
-            (("style.css","map.css","agreements.css"),"text/css"),
+            (("app.js","market.js","map.js","agreements.js","bathroom.js","telegram-web-app.js"),"text/javascript"),
+            (("style.css","map.css","agreements.css","bathroom.css"),"text/css"),
         ]
         for name in names
     }

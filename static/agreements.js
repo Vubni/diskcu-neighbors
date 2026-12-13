@@ -37,7 +37,7 @@ const themes=[
     const duration=['5 минут','10 минут','15 минут'][time];
     return start+'. '+(duration?'Закрываем через '+duration+'.':'Сколько проветривать, решаем по погоде.');
   }],
-  ['Ванная утром','bath','Как успеть собраться, если пары начинаются одновременно?','#306473','#dfedf0',[
+  ['Ванная','bath','Как делим время, если ванная нужна сразу нескольким соседям?','#306473','#dfedf0',[
     ['Как занимаем очередь?','По очереди в чате','Кто раньше встал','Решаем утром на месте'],
     ['Когда кто-то ждёт','До 10 минут','До 15 минут','Без лимита']
   ],([rule,time],scope)=>['Вечером пишем в чат '+(scope==='room'?'комнаты':'блока')+', кому когда нужна ванная.','Первым в ванную идёт тот, кто раньше встал.','Если ванная нужна одновременно, договариваемся об очереди на месте.'][rule]+' '+
@@ -63,7 +63,7 @@ function hiddenDetail(id, firstChoice) {
 }
 const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const panel=$('agreements');
-let scope, address, model, topic, draft, view, request=0;
+let scope, address, model, topic, draft, view, request=0, fromBath=false;
 const textLimit=500;
 const icon=id=>'<span class="agIcon" style="--wash:'+themes[id][4]+';--tone:'+themes[id][3]+'">'+svg(themes[id][1])+'</span>';
 const sentence=(id,answer)=>typeof answer==='string'?answer:themes[id][6](answer,scope);
@@ -121,6 +121,9 @@ function optionText(id,j,k,text){
 function item(){
   const t=themes[topic], row=model.items[topic];
   let html='<div class="agTitle">'+icon(topic)+'<small>'+scopeLabel()+'</small><h2>'+topicTitle(topic)+'</h2><p>'+t[2]+'</p></div>';
+  if(topic===4 && !state.tester && !fromBath && typeof bathroom!=='undefined'){
+    html+=action('Кто когда ходит в ванную','bathroom');
+  }
   if(view==='edit'){
     html+='<div class="agSwitch" role="group" aria-label="Вариант формулировки">'+
       '<button data-mode-choice="preset" aria-pressed="'+!draft.custom+'">Готовые варианты</button>'+
@@ -142,7 +145,7 @@ function item(){
     if(!row.test)html+='<div class="agProgress"><i style="width:'+100*row.count/model.total+'%"></i></div><small>Подходит '+row.count+' из '+model.total+'</small>';
     if(model.total<2)html+='<p class="agHint">Когда зарегистрируется сосед, вы сможете снова подтвердить этот пункт.</p>';
     else if(!done(row))html+=row.mine?'<p class="agHint">Твой ответ учтён. Ждём остальных соседей.</p>':action('Мне подходит','confirm',true);
-    if(done(row) && state.agreementProgress[scope].done===model.topics.length)
+    if(!fromBath && done(row) && state.agreementProgress[scope].done===model.topics.length)
       html+=action('Посмотреть итог','back',true);
     html+=action('Предложить другой вариант','edit');
   }
@@ -151,7 +154,7 @@ function item(){
     '<a class="link" href="/privacy" target="_blank" rel="noopener">О данных и подтверждениях</a></p>';
 }
 function render(){
-  panel.innerHTML='<button class="link" data-action="back">← '+(view==='home'?'К соседям':'К договорённостям')+'</button>'+
+  panel.innerHTML='<button class="link" data-action="back">← '+(fromBath?'К отметкам':view==='home'?'К соседям':'К договорённостям')+'</button>'+
     (view==='home'?overview():item());
   if(view==='edit' && draft.custom)updateLength();
 }
@@ -179,7 +182,11 @@ async function load(data={},next='home'){
     if(!$('activityPanel').inert){state.activity=result.activity;renderActivity();}
     updateAgreementEntry();
     if(activePage!=='agreements')return;
-    view=next==='detail' && !model.items[topic]?'home':next;
+    if(next==='bathRule'){
+      topic=4;
+      if(model.items[topic])view='detail';
+      else startEdit();
+    }else view=next==='detail' && !model.items[topic]?'home':next;
     render();window.scrollTo(0,0);
     const kind=scope==='block'?'block':'agreement';
     const token=result.activity[kind]?.unread;
@@ -192,9 +199,10 @@ async function load(data={},next='home'){
     panel.firstChild.textContent=error.message;
   }finally{if(sequence===request)panel.removeAttribute('inert');}
 }
-function open(area){
+function open(area, bathRule=false){
+  fromBath=bathRule;
   scope=area;address=[state.me.wing,state.me.num,state.me.side];showPage('agreements');
-  panel.textContent='Загружаем договорённости…';load();
+  panel.textContent='Загружаем договорённости…';load({},fromBath?'bathRule':'home');
 }
 panel.onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
@@ -221,8 +229,9 @@ panel.onclick=e=>{
     panel.querySelector('[data-preview]').textContent=sentence(topic,draft.choices);return;
   }else{
     const act=b.dataset.action, row=model?.items[topic];
+    if(act==='bathroom'||(fromBath && act==='back'))return bathroom.open();
     if(act==='exit'||(act==='back'&&view==='home')){showPage('directory');return;}
-    if(act==='back'||act==='reload'){load();return;}
+    if(act==='back'||act==='reload'){load({},fromBath?'bathRule':'home');return;}
     if(act==='edit')startEdit();
     if(act==='save'){
       const answer=draft.custom?{text:draft.text}:{choices:draft.choices};
@@ -241,5 +250,5 @@ panel.oninput=e=>{
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden && activePage==='agreements' && view!=='edit' && !panel.inert)load({},view);
 });
-return {open};
+return {open, bathText:(value,area)=>typeof value==='string'?value:themes[4][6](value,area)};
 })();
