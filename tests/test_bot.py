@@ -90,3 +90,23 @@ class BotTest(unittest.TestCase):
             with self.subTest(body=body), patch.object(self.bot, "urlopen", return_value=io.BytesIO(body)):
                 with self.assertRaises(ValueError):
                     self.bot.call("getUpdates")
+
+    def test_market_album_only_in_designated_topic(self):
+        user=dict(id=42,first_name="Имя",username="test_user")
+        fields=dict(title="A & B",description="<b>Текст</b>",when="Вечером")
+        with patch.object(self.bot,"call") as telegram, patch.object(self.bot.server,"MARKET_APPROVED",False):
+            with self.assertRaises(ValueError):
+                self.bot.send_listing(user,"Продам","700 ₽","B",fields,[])
+            telegram.assert_not_called()
+            with patch.multiple(self.bot.server,MARKET_APPROVED=True,DEMO=False):
+                for count,method in [(0,"sendMessage"),(1,"sendPhoto"),(10,"sendMediaGroup")]:
+                    self.bot.send_listing(user,"Продам","700 ₽","B",fields,[b"test"]*count)
+                    sent=telegram.call_args
+                    self.assertEqual(sent.args,(method,))
+                    self.assertEqual((sent.kwargs["chat_id"],sent.kwargs["message_thread_id"]),(-1004313254279,11146))
+                media=sent.kwargs["media"]
+                self.assertEqual(len(media),10)
+                self.assertTrue(all("caption" not in p for p in media[1:]))
+                self.assertIn("A &amp; B",media[0]["caption"])
+                self.assertIn("&lt;b&gt;",media[0]["caption"])
+                self.assertIn("https://t.me/test_user",media[0]["caption"])
