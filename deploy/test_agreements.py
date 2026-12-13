@@ -58,7 +58,7 @@ class AgreementsTest(unittest.TestCase):
         for table in ("agreements","people","resident_privacy"):
             self.assertEqual(self.db.execute("SELECT COUNT(*) FROM "+table).fetchone()[0],0)
 
-    def test_custom_proposals_and_same_topic_in_room_and_block(self):
+    def test_custom_proposals_and_distinct_topics_in_room_and_block(self):
         for uid, side in ((1,"a"),(2,"a"),(3,"b")):
             self.call(uid,"join",consent=server.POLICY_VERSION,**{**self.room,"side":side})
         room = dict(scope="room",address=["A",305,"a"],format=2)
@@ -72,9 +72,11 @@ class AgreementsTest(unittest.TestCase):
         proposal = self.call(1,"agreements",**room,action="propose",topic=topic,
                              text=" "+text+" ",revision=scheduled["revision"])["items"][topic]
         self.assertEqual((proposal["a"],proposal["prior"],proposal["count"]),(text,[0,1],1))
-        shared = self.call(1,"agreements",**block,action="propose",topic=topic,choices=[1,3])["items"][topic]
-        self.assertEqual(shared["a"],[1,3])
-        self.assertEqual(self.call(3,"agreements",**dict(other_room,scope="block"))["items"][topic],shared|{"mine":False})
+        with self.assertRaises(server.Problem):
+            self.call(1,"agreements",**block,action="propose",topic=topic,choices=[1,3])
+        shared = self.call(1,"agreements",**block,action="propose",topic=6,choices=[1,2])["items"][6]
+        self.assertEqual(shared["a"],[1,2])
+        self.assertEqual(self.call(3,"agreements",**dict(other_room,scope="block"))["items"][6],shared|{"mine":False})
         self.assertEqual(self.call(3,"agreements",**other_room)["items"],{})
         self.assertEqual(self.call(1,"agreements",**room)["total"],2)
         self.assertEqual(self.call(1,"agreements",**block)["total"],3)
@@ -89,7 +91,7 @@ class AgreementsTest(unittest.TestCase):
         replacement = self.call(1,"agreements",**room,action="propose",topic=topic,
                                 choices=[2,0],revision=accepted["revision"])["items"][topic]
         self.assertEqual(replacement["prior"],text)
-        self.assertEqual(self.call(1,"agreements",**block)["items"][topic],shared)
+        self.assertEqual(self.call(1,"agreements",**block)["items"][6],shared)
 
     def test_blank_and_oversized_proposals_leave_no_item(self):
         for uid in (1,2):

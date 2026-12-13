@@ -1,4 +1,6 @@
+import argparse
 import html
+from urllib.parse import parse_qsl, urlencode, urlsplit
 import secrets
 from pathlib import Path
 import calendar
@@ -129,7 +131,117 @@ def congratulate(db, now):
         raise
 
 
+def launch_agreements(db, *, enqueue=False):
+    """Preview or atomically schedule one invitation per eligible resident."""
+    if server.DEMO:
+        raise ValueError("Launch disabled in demo mode")
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        if db.execute("SELECT 1 FROM agreement_launch").fetchone():
+            return 0
+        now = int(time.time())
+        count = 0
+        for person in db.execute("""SELECT * FROM people p WHERE id>0
+                AND NOT EXISTS (SELECT 1 FROM testers WHERE telegram_id=p.id)
+                AND NOT EXISTS (SELECT 1 FROM activity WHERE resident=p.id AND
+                    ((kind IN ('agreement','telegram') AND enabled=0)
+                    OR (kind IN ('agreement','block') AND unread IS NOT NULL)))"""):
+            uid, wing, num, side = (person[k] for k in ("id","wing","num","side"))
+            single = server.is_single(wing,num)
+            for area in (["single"] if single else [side,"block"]):
+                total = db.execute("""SELECT count(*) FROM people WHERE wing=? AND num=?
+                                      AND (? IN ('block','single') OR side=?)""",
+                                   (wing,num,area,side)).fetchone()[0]
+                rows = server.agreement_rows(db,wing,num,area,None)
+                if total<2 or server.agreement_progress(rows,area,total)==len(server.agreement_topics(area)):
+                    continue
+                count += 1
+                if enqueue:
+                    kind = "block" if area=="block" else "agreement"
+                    db.execute(f"""INSERT INTO activity(resident,kind,event,unread,created,due)
+                                   VALUES (?,?,'launch',hex(randomblob(8)),?,?) {server.QUEUE_EVENT}""",
+                               (uid,kind,now,now))
+                break
+        if enqueue and count:
+            db.execute("INSERT INTO agreement_launch VALUES (1)")
+        return count
+
+
+def notice_message(rows):
+    parts, buttons = [], []
+    for row in rows:
+        kind, event = row["kind"], row["event"]
+        title, body, label = server.notice_copy(kind,event)
+        mark = {"ready":"✅","launch":"🏡","joined":"👋","reset":"🔄","change":"✏️"}.get(event,"💬")
+        parts.append(f"{mark} <b>{html.escape(title)}</b>\n\n{html.escape(body)}")
+        target = {"agreement":"room","block":"block","neighbor":"neighbors"}[kind]
+        url = urlsplit(URL)
+        query = urlencode([*parse_qsl(url.query,keep_blank_values=True),("open",target)])
+        button = dict(text=label,web_app={"url":url._replace(query=query).geturl()})
+        if event=="ready":
+            button["style"]="success"
+        elif kind!="neighbor":
+            button["style"]="primary"
+        buttons.append([button])
+    # A single membership change can affect both groups. Avoid repeating the same
+    # explanation three times, while keeping a shortcut for every affected section.
+    if len(parts)>1:
+        parts=[part.split("\n",1)[0] for part in parts]
+        events={r["event"] for r in rows}
+        if "reset" in events:
+            parts.append("Предложения сохранились. Подтвердите их заново с нынешними соседями.")
+        elif events=={"ready"}:
+            parts.append("Все пункты подтверждены. Посмотри, о чём вы договорились.")
+        elif events & {"proposal","change"}:
+            parts.append("Открой предложения соседей, чтобы ответить или предложить свой вариант.")
+    return dict(text="\n\n".join(parts),parse_mode="HTML",reply_markup={"inline_keyboard":buttons})
+
+
+def deliver_notices(db, limit=8):
+    """Claim before network I/O. Only retry known failures, never ambiguous timeouts."""
+    if server.DEMO:
+        return False
+    for _ in range(limit):
+        now = int(time.time())
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            first = db.execute("SELECT resident FROM activity WHERE due<=? ORDER BY due LIMIT 1",(now,)).fetchone()
+            if not first:
+                return False
+            uid = first["resident"]
+            rows = db.execute("""SELECT a.* FROM activity a JOIN people p ON p.id=a.resident
+                WHERE a.resident=? AND a.due<=? AND a.enabled AND a.unread IS NOT NULL
+                  AND a.created>? AND p.id>0
+                  AND NOT EXISTS (SELECT 1 FROM testers WHERE telegram_id=p.id)
+                  AND NOT EXISTS (SELECT 1 FROM activity WHERE resident=p.id AND kind='telegram' AND enabled=0)
+                ORDER BY a.kind""",(uid,now,now-86400)).fetchall()
+            db.execute("UPDATE activity SET due=NULL WHERE resident=? AND due<=?",(uid,now))
+            if not rows:
+                continue
+            db.executemany("UPDATE activity SET sent=? WHERE resident=? AND kind=?",
+                           [(now,uid,r["kind"]) for r in rows])
+        try:
+            hour = datetime.now(ZoneInfo("Europe/Moscow")).hour
+            call("sendMessage",chat_id=uid,disable_notification=hour<9 or hour>=22,**notice_message(rows))
+        except HTTPError as err:
+            if err.code in (400,403):
+                continue
+            with db:
+                for r in rows:
+                    if r["attempts"]<5:
+                        delay = 30 * 2**r["attempts"] + secrets.randbelow(10)
+                        db.execute("""UPDATE activity SET due=?,attempts=attempts+1,sent=?
+                                      WHERE resident=? AND kind=? AND unread=? AND enabled=1""",
+                                   (now+delay,r["sent"],uid,r["kind"],r["unread"]))
+            # The polling loop honors Telegram's retry_after for all requests.
+            raise
+        except (URLError, OSError, HTTPException, ValueError):
+            print("Telegram notice delivery unconfirmed",flush=True)
+    return True
+
+
 def run():
+    backlog = False
     next_check = 0
     offset = 0
     configured = False
@@ -141,7 +253,7 @@ def run():
                 call("setMyCommands",commands=[{"command":"start","description":"Открыть соседей"},
                                                {"command":"birthday","description":"Указать день рождения"}])
                 configured = True
-            for update in call("getUpdates",offset=offset,timeout=25,allowed_updates=["message"]):
+            for update in call("getUpdates",offset=offset,timeout=1 if backlog else 25,allowed_updates=["message"]):
                 msg = update.get("message",{})
                 command = (msg.get("text","").split() or [""])[0].split("@")[0]
                 if msg.get("chat",{}).get("type") == "private" and command in ("/start","/birthday"):
@@ -161,6 +273,11 @@ def run():
                             raise
                         print("Telegram rejected reply", err.code, flush=True)
                 offset = update["update_id"] + 1
+            try:
+                with closing(server.connect()) as db:
+                    backlog = deliver_notices(db)
+            except sqlite3.Error:
+                print("Notification database unavailable, will retry",flush=True)
             if time.monotonic() >= next_check:
                 next_check = time.monotonic()+25
                 try:
@@ -181,4 +298,11 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--agreements-launch",choices=("preview","enqueue"))
+    args = parser.parse_args()
+    if args.agreements_launch:
+        with closing(server.connect()) as db:
+            print("Получателей:",launch_agreements(db,enqueue=args.agreements_launch=="enqueue"))
+    else:
+        run()

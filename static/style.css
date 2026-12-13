@@ -438,10 +438,22 @@ dialog::backdrop {background:#1011168a}
 :is(#handover,#activityPanel)[open] summary::after {transform:rotate(225deg)}
 #activityCount:not(:empty) {border-radius:99px;background:var(--tint);color:var(--tint-ink);padding:1px 7px}
 #activityPanel label,#handover label:has(input[type=checkbox]) {display:flex;align-items:center;min-height:48px;gap:7px;font-weight:520}
-#activityPanel input {margin-left:auto}
+#activityPanel label {font-size:15px;gap:12px;border-top:1px solid var(--soft)}
+#activityPanel input {appearance:none;margin-left:auto;display:flex;align-items:center;width:42px;height:26px;padding:3px;background:var(--muted);border-radius:16px;cursor:pointer}
+#activityPanel input::before {content:"";width:20px;height:20px;border-radius:50%;background:var(--field)}
+#activityPanel input:checked {background:var(--signal)}
+#activityPanel input:checked::before {transform:translateX(16px);background:#191716}
+#activityPanel #telegramHint {margin-top:0;font-size:13px;line-height:1.45}
+#activityError:empty {display:none}
 #activityPanel .hint {margin:8px 0}
-#events strong {display:block;font-size:15px;margin-top:8px}
-#events button {display:block;text-align:left}
+#events:not(:empty) {padding:2px 0 12px}
+.notice {display:flex;align-items:center;background:var(--tint);color:var(--tint-ink);border-radius:12px}
+.notice+.notice {margin-top:6px}
+.notice button:first-child {text-align:left;flex:1;padding:12px 0 12px 13px;font-size:13px}
+.notice strong {display:block;color:var(--ink);font-size:15px;line-height:1.3;margin-bottom:3px}
+.noticeRead {width:46px;min-height:48px;display:grid;place-items:center}
+.noticeRead svg {border:1.5px solid currentColor;border-radius:50%;padding:1px}
+.notice button:active {opacity:.72}
 #activityError,#photoError {font-size:14px;color:var(--action)}
 
 /* Marketplace */

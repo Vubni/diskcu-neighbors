@@ -1,6 +1,7 @@
 import importlib
 import io
 import os
+import tempfile
 import unittest
 from unittest.mock import call, patch
 from urllib.error import HTTPError, URLError
@@ -27,8 +28,10 @@ class BotTest(unittest.TestCase):
         cls.addClassCleanup(cls.token.stop)
 
     def run_until_stopped(self):
-        with self.assertRaises(StopPolling):
-            self.bot.run()
+        with tempfile.TemporaryDirectory() as root, patch.object(self.bot.server,"DB",root+"/bot.sqlite"):
+            self.bot.server.setup()
+            with self.assertRaises(StopPolling):
+                self.bot.run()
 
     def test_menu_commands_and_start_button_point_at_the_mini_app(self):
         updates = [

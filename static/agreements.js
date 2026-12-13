@@ -79,23 +79,33 @@ function topicRow(id){
   return '<button class="agRow" data-topic="'+id+'">'+icon(id)+'<span><strong>'+topicTitle(id)+'</strong><small>'+esc(description)+'</small></span><i>›</i></button>';
 }
 function overview(){
-  const ids=scope==='room'?[0,1,2,3,4,5,6,7]:[4,5,6,7,0,1,2,3];
-  // Keep old block proposals reachable in rooms without a separate block.
+  const ids=model.topics;
+  const archive=Object.keys(model.items).map(Number).filter(i=>!ids.includes(i));
+  const progress=state.agreementProgress[scope];
+  const ready=ids.length>0 && progress.done===ids.length;
   const scopes=state.me.single && !state.agreementCount?.block && scope==='room'?'':'<div class="agSwitch" role="group" aria-label="С кем договориться">'+
     [['room','Комната'],['block','Блок']].map(([value,title])=>
-      '<button data-scope="'+value+'" aria-pressed="'+(value===scope)+'">'+title+'</button>').join('')+'</div>';
-  if(!Object.keys(model.items).length){
-    return scopes+'<div class="agHero"><small>'+scopeLabel()+
-      '</small><h2>О чём договоримся?</h2><p>Предложи один пункт. Когда он подойдёт всем соседям, здесь появится ваша первая договорённость.</p></div>'+
-      '<h3 class="agGroup">Выбери тему</h3>'+ids.map(topicRow).join('');
-  }
-  let html=scopes+'<div class="agHero"><small>'+scopeLabel()+'</small><h2>Наши договорённости</h2><p>Выберите, как вам удобно жить вместе.</p></div>';
+      '<button data-scope="'+value+'" aria-pressed="'+(value===scope)+'">'+title+
+      (state.agreementPending[value]?' <span class="agPending" aria-label="Ждут ответа">'+state.agreementPending[value]+'</span>':'')+'</button>').join('')+'</div>';
+  const heading=!ids.length?'Архив':ready?(state.tester?'Готовые пункты':'Все договорились'):
+    !progress.started?'О чём договоримся?':'Наши договорённости';
+  const hint=ready?'Подтверждено '+progress.done+' из '+ids.length+' · '+scopeLabel():
+    model.total<2?'Пока здесь только ты. Можно выбрать тему и посмотреть варианты.':
+    !progress.started?'Предложи свой вариант. Когда все согласятся, он появится в разделе «Обсуждено».':
+    'Обсудили '+progress.done+' из '+ids.length+' · '+scopeLabel();
+  let html=scopes+'<div class="agHero'+(ready?' agReady':'')+'"><h2>'+heading+'</h2>'+
+    (ids.length?'<p>'+hint+'</p>':'')+
+    (ids.length && progress.started?'<div class="agSteps" aria-hidden="true">'+ids.map((_,i)=>'<i'+(i<progress.done?' class="filled"':'')+'></i>').join('')+'</div>':'')+'</div>';
   for(const [title,group] of [
-    ['Обсуждаем',ids.filter(i=>model.items[i]&&!done(model.items[i]))],
-    [state.tester?'Готовые пункты':'Договорились',ids.filter(i=>model.items[i]&&done(model.items[i]))],
-    ['Что обсудим?',ids.filter(i=>!model.items[i])]]){
+    ['Ждут твоего ответа',ids.filter(i=>model.items[i]&&!done(model.items[i])&&!model.items[i].mine)],
+    ['Ждём соседей',ids.filter(i=>model.items[i]&&!done(model.items[i])&&model.items[i].mine)],
+    [state.tester?'Готовые пункты':'Обсуждено',ids.filter(i=>model.items[i]&&done(model.items[i]))],
+    [progress.started?'Что ещё обсудим?':'Выбери тему',ids.filter(i=>!model.items[i])]]){
     if(group.length)html+='<h3 class="agGroup">'+title+'</h3>'+group.map(topicRow).join('');
   }
+  if(archive.length)html+='<details class="agArchive"><summary>Ранее обсуждали · '+archive.length+'</summary>'+
+    archive.map(i=>'<h3>'+topicTitle(i)+'</h3><p>'+esc(sentence(i,model.items[i].a))+'</p>'+
+      (model.items[i].prior?'<p>Предыдущий вариант — '+esc(sentence(i,model.items[i].prior))+'</p>':'')).join('')+'</details>';
   return html;
 }
 function startEdit(){
@@ -105,15 +115,7 @@ function startEdit(){
   view='edit';
 }
 function optionText(id,j,k,text){
-  if(scope==='room'){
-    if(id===6&&j===1&&k===0)return 'У каждого своя полка';
-    if(id===7&&j===0&&k===0)return 'По очереди по дням';
-    if(id===7&&j===1&&k===0)return 'В чате комнаты';
-  }else{
-    if(id===0&&j===1&&k===3)return 'Спрашиваем у соседей';
-    if(id===1&&j===0&&k===2)return 'Встречаемся вне блока';
-    if(id===3&&j===0&&k===5)return 'Когда никого нет в общей зоне';
-  }
+  if(scope==='room'&&id===6&&j===1&&k===0)return 'У каждого своя полка';
   return text;
 }
 function item(){
@@ -135,10 +137,13 @@ function item(){
     if(model.total<2)html+='<p class="agHint">Предложить пункт можно, когда зарегистрируется ещё один сосед.</p>';
     html+=action(state.tester?'Сохранить для теста':row?'Предложить изменения':'Предложить соседям','save',true,model.total<2||(draft.custom&&!draft.text.trim()));
   }else{
-    html+='<div class="agQuote"><small>'+(row.test?'✓ Сохранено для теста':done(row)?'✓ Договорились':row.prior?'Предложена правка':'Обсуждаем')+'</small><p>'+esc(sentence(topic,row.a))+'</p></div>';
+    html+='<div class="agQuote'+(done(row)?' agReady':'')+'"><small>'+(row.test?'✓ Сохранено для теста':done(row)?'✓ Договорились':row.prior?'Предложена правка':'Обсуждаем')+'</small><p>'+esc(sentence(topic,row.a))+'</p></div>';
     if(row.prior)html+='<div class="agPrior"><small>Пока действует</small><p>'+esc(sentence(topic,row.prior))+'</p></div>';
     if(!row.test)html+='<div class="agProgress"><i style="width:'+100*row.count/model.total+'%"></i></div><small>Подходит '+row.count+' из '+model.total+'</small>';
-    if(!done(row))html+=row.mine?'<p class="agHint">Твой ответ учтён. Ждём остальных соседей.</p>':action('Мне подходит','confirm',true);
+    if(model.total<2)html+='<p class="agHint">Когда зарегистрируется сосед, вы сможете снова подтвердить этот пункт.</p>';
+    else if(!done(row))html+=row.mine?'<p class="agHint">Твой ответ учтён. Ждём остальных соседей.</p>':action('Мне подходит','confirm',true);
+    if(done(row) && state.agreementProgress[scope].done===model.topics.length)
+      html+=action('Посмотреть итог','back',true);
     html+=action('Предложить другой вариант','edit');
   }
   return html+'<p class="agError" role="alert" data-ag-error></p><p class="agHint">'+(state.tester?'Твои тестовые изменения видны только тебе. ':
@@ -168,11 +173,17 @@ async function load(data={},next='home'){
     state.agreementCount??={};
     state.agreementCount[scope]=Object.keys(result.items).length;
     state.agreementPending??={};
-    state.agreementPending[scope]=Object.values(result.items).filter(row=>!row.mine && !done(row)).length;
+    const active=model.topics.map(i=>result.items[i]).filter(Boolean);
+    state.agreementPending[scope]=active.filter(row=>!row.mine && !done(row)).length;
+    state.agreementProgress[scope]={done:active.filter(done).length,total:model.topics.length,started:active.length};
+    if(!$('activityPanel').inert){state.activity=result.activity;renderActivity();}
     updateAgreementEntry();
     if(activePage!=='agreements')return;
     view=next==='detail' && !model.items[topic]?'home':next;
     render();window.scrollTo(0,0);
+    const kind=scope==='block'?'block':'agreement';
+    const token=result.activity[kind]?.unread;
+    if(token && view==='home')changeActivity({kind,read:token});
   }catch(error){
     if(sequence!==request)return;
     const message=panel.querySelector('[data-ag-error]');

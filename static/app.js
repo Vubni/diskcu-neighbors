@@ -217,13 +217,25 @@ function updateAgreementEntry(){
   const block=state.neighbors.filter(p=>p.wing===m.wing && p.num===m.num);
   const roommates=block.some(p=>m.single || p.side===m.side);
   const pending=state.agreementPending||{}, counts=state.agreementCount||{};
-  // A proposal in the other room of the block must be discoverable from home.
-  const scope=tab===1 || (!pending.room && (pending.block || (!roommates && !m.single && !state.tester)))?'block':'room';
+  const scope=tab===1 || (!roommates && !m.single && !state.tester && !counts.room) ||
+    (!pending.room && pending.block && !state.agreementProgress?.room?.done)?'block':'room';
+  const progress=state.agreementProgress?.[scope]||{};
+  const ready=!!progress.total && progress.done===progress.total;
+  const first=!progress.started && !counts[scope];
   entry.hidden=demo || tab===2 || !(state.tester || block.length || counts.room || counts.block);
   entry.classList.toggle('awaitingResponse',!!pending[scope]);
-  entry.classList.toggle('firstAgreement',!counts[scope]);
+  entry.classList.toggle('firstAgreement',first);
+  entry.classList.toggle('agReady',ready);
   const group=scope==='room'?'Для комнаты':'Для блока';
-  entry.querySelector('small').textContent=pending[scope]?group+' · Ждут ответа · '+pending[scope]:group;
+  entry.querySelector('strong').textContent=ready?'Все договорились':first?'Договориться о быте':
+    pending[scope]?'Посмотреть предложения':'Наши договорённости';
+  entry.querySelector('small').textContent=group+' · '+(ready?'Смотреть итог':
+    pending[scope]?'Ждут ответа · '+pending[scope]:first?'Выбрать тему':
+    progress.total?'Обсудили '+progress.done+' из '+progress.total:'Открыть архив');
+  for(const button of $('tabs').children){
+    const area=button.dataset.group;
+    button.classList.toggle('hasProposal',!!pending[area]);
+  }
   entry.onclick=()=>{
     if(typeof agreements==='undefined')return showModuleError('договорённости');
     agreements.open(scope);
@@ -251,6 +263,7 @@ function dashboard(){
     const badge=document.createElement('span');badge.className='countBadge';badge.textContent=groups[i].length;btn.append(label+' ',badge);
     btn.classList.toggle('active',tab===i);
     btn.setAttribute('aria-pressed',String(tab===i));
+    btn.dataset.group=['room','block','floor'][i];
     btn.onclick=()=>selectNeighbors(i);
     $('tabs').append(btn);
   });
@@ -403,7 +416,16 @@ async function init(){
     rendering=true;
     $('removeProfile').hidden=demo || state.tester;
     $('edit').hidden=demo;
-    if(state.me) dashboard();else edit();
+    if(state.me){
+      dashboard();
+      const target=new URLSearchParams(location.search).get('open');
+      if(!demo && target){
+        if(typeof agreements!=='undefined'||document.readyState==='complete')openNotice(target);
+        else document.addEventListener('DOMContentLoaded',()=>{
+          if(activePage==='directory')openNotice(target);
+        },{once:true});
+      }
+    }else edit();
     reportStartup(demo ? 'preview_ready' : 'ui_ready');
   }catch(err){
     if(rendering){
@@ -636,31 +658,54 @@ async function saveBirthday(birthday){
 }
 $('birthdayForm').onsubmit=e=>{e.preventDefault();saveBirthday($('birthdayDate').value.trim());};
 $('birthdayDelete').onclick=()=>saveBirthday('');
-const eventLabels={neighbor:'В блоке появился сосед',agreement:'Сосед предложил договорённость'};
+function openNotice(target){
+  if(!state.me || state.tester)return;
+  if(target==='neighbors'){
+    tab=state.me.single?0:1;
+    showPage('directory');
+    dashboard();
+    const token=state.activity?.neighbor?.unread;
+    if(token)changeActivity({kind:'neighbor',read:token});
+  }else if(target==='block'||target==='room'){
+    if(typeof agreements==='undefined')return showModuleError('договорённости');
+    agreements.open(state.me.single?'room':target);
+  }
+}
 function renderActivity(){
   const panel=$('activityPanel');
   panel.hidden=demo || !!state.tester;
   const badge=document.querySelector('[data-page="profile"]');
   badge.classList.remove('unread');
   if(panel.hidden)return;
+  for(const kind of ['neighbor','agreement','telegram']){
+    const input=$(kind+'Alert');
+    input.checked=state.activity?.[kind]?.enabled??true;
+    input.onchange=()=>changeActivity({kind,enabled:input.checked});
+  }
   const events=$('events');
   events.replaceChildren();
-  for(const [kind,label] of Object.entries(eventLabels)){
-    const item=state.activity?.[kind], input=$(kind+'Alert');
-    input.checked=item?.enabled??true;
-    input.onchange=()=>changeActivity({kind,enabled:input.checked});
-    if(!item?.unread)continue;
-    const button=document.createElement('button');
-    button.className='link';
-    const title=document.createElement('strong');
-    title.textContent=label;
-    button.textContent='Отметить прочитанным';
-    button.onclick=()=>changeActivity({kind,read:item.unread});
-    events.append(title,button);
+  const items=Object.entries(state.activity||{}).filter(([,item])=>item.unread)
+    .sort((a,b)=>(b[1].created||0)-(a[1].created||0));
+  for(const [kind,item] of items){
+    const row=document.createElement('div'), open=document.createElement('button');
+    const title=document.createElement('strong'), link=document.createElement('span');
+    const read=document.createElement('button');
+    const neighbor=kind==='neighbor';
+    row.className='notice'+(item.event==='ready'?' agReady':'');
+    title.textContent=item.title || (neighbor?'В блоке появился сосед':'Новое предложение');
+    link.textContent=(item.label||'Открыть')+' →';
+    open.append(title,link);
+    open.onclick=()=>openNotice(neighbor?'neighbors':kind==='block'?'block':'room');
+    read.className='noticeRead';
+    read.setAttribute('aria-label','Отметить прочитанным. '+title.textContent);
+    read.innerHTML='<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m5 12 4 4 10-10"/></svg>';
+    read.onclick=()=>changeActivity({kind,read:item.unread});
+    row.append(open,read);
+    events.append(row);
   }
-  const count=events.querySelectorAll('button').length;
-  badge.classList.toggle('unread',count>0);
-  $('activityCount').textContent=count||'';
+  badge.classList.toggle('unread',items.length>0);
+  $('activityCount').textContent=items.length||'';
+  $('noActivity').hidden=!!items.length;
 }
 let activityVersion=0;
 async function refreshActivity(){
@@ -676,15 +721,14 @@ async function refreshActivity(){
   }catch{ /* Keep the last known preferences when offline. */ }
 }
 async function changeActivity(change){
-  activityVersion++;
-  const current=state;
+  const request=++activityVersion,current=state;
   $('activityPanel').inert=true;
   $('activityError').textContent='';
   try{
     const result=await api('activity',change);
-    if(current===state)state.activity=result;
-  }catch(error){$('activityError').textContent=error.message;}
-  finally{$('activityPanel').inert=false;renderActivity();}
+    if(current===state && request===activityVersion)state.activity=result;
+  }catch(error){if(request===activityVersion)$('activityError').textContent=error.message;}
+  finally{if(request===activityVersion){$('activityPanel').inert=false;renderActivity();}}
 }
 function renderProfile(){
   renderActivity();
