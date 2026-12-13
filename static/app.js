@@ -103,7 +103,7 @@ async function api(route, data={}, signal) {
   const timer=setTimeout(abort,route==='market'?60000:12000);
   signal?.addEventListener('abort',abort);
   const changesRooms=['join','resize','remove-profile','evict','resolve-capacity'].includes(route);
-  const writing=changesRooms || ['activity','market','birthday'].includes(route) || (route==='agreements' && data.action);
+  const writing=changesRooms || ['activity','market','birthday'].includes(route) || (['agreements','bathroom'].includes(route) && data.action);
   try{
     const response=await fetch('/api/'+route,{method:'POST',headers,body:JSON.stringify(data),signal:controller.signal});
     const result=await response.json();
@@ -269,6 +269,11 @@ function dashboard(){
   });
   renderActivity();
   updateAgreementEntry();
+  $('bathEntry').hidden=demo || state.tester || tab===2;
+  $('bathEntry').onclick=()=>{
+    if(typeof bathroom==='undefined')return showModuleError('ванную');
+    bathroom.open();
+  };
   const people=groups[tab];
   $('neighborSearch').hidden=tab!==2 || !people.length;
   if($('neighborSearch').hidden)$('neighborQuery').value='';
@@ -494,6 +499,7 @@ if(telegramBack){
       if(dialog===$('deletePrivacy') && $('confirmRemoval').disabled)return;
       return dialog.close();
     }
+    if(activePage==='bathroom')return $('bathBack').click();
     if(activePage==='market')return $('marketBack').click();
     if(activePage==='form')return $('cancel').click();
     if(activePage==='roomPage')return $('backRoom').click();
@@ -529,7 +535,7 @@ function showPage(page,target){
   $('adminPanel').hidden=!state.admin || !state.me || page!=='profile';
   const previous=activePage;activePage=page;
   syncBackButton();
-  for(const id of ['form','directory','profile','explore','map','roomPage','agreements','market']) $(id).hidden=id!==page;
+  for(const id of ['form','directory','profile','explore','map','roomPage','agreements','bathroom','market']) $(id).hidden=id!==page;
   $('pages').hidden=page==='form' || page==='market';
   document.body.classList.toggle('hasBottomNav',!$('pages').hidden);
   if(previous!==page){
@@ -540,11 +546,12 @@ function showPage(page,target){
     }
     if(previous==='roomPage')roomVersion++;
     if(previous==='map')buildingMap.leave();
+    if(previous==='bathroom')bathroom.leave();
     window.scrollTo(0,0);
   }
   document.querySelector('.hero').hidden=!['form','directory'].includes(page);
   for(const button of $('pages').children){
-    const current=button.dataset.page===(page==='roomPage'?'explore':['agreements','market'].includes(page)?'directory':page);
+    const current=button.dataset.page===(page==='roomPage'?'explore':['agreements','bathroom','market'].includes(page)?'directory':page);
     if(current)button.setAttribute('aria-current','page');else button.removeAttribute('aria-current');
   }
   if(previous && page!==previous)reveal($(page),previous==='roomPage'?-1:1);

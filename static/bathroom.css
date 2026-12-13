@@ -1,0 +1,26 @@
+#bathEntry,#bathroom {--water:#155c6a;--dawn:#fff0d9;--sun:#96540a;--dusk:#e8eafa;--moon:#4b5292}
+[data-theme=dark] :is(#bathEntry,#bathroom) {--water:#a3e6ee;--dawn:#402e1e;--sun:#ffca81;--dusk:#282e49;--moon:#bdc8ff}
+#bathEntry {display:flex;align-items:center;width:100%;margin-bottom:12px;padding:12px 16px;gap:12px;border-radius:16px;background:var(--field);font-weight:620}
+#bathEntry svg {width:32px;height:24px;color:var(--water)}
+#bathEntry span {margin-left:auto;color:var(--water);font-size:14px}
+#bathEntry::after,#bathRule::after {content:"";width:7px;height:7px;transform:rotate(45deg);border:solid var(--water);border-width:1.6px 1.6px 0 0}
+#bathroom .roomsTitle {margin:8px 0 24px}
+#bathAddress {font-size:14px;font-weight:510;color:var(--muted)}
+#bathroom h3 {margin:24px 0 10px}
+#bathQuestion+.agHint {margin-top:0;font-size:14px}
+.bathPeriod {--wash:var(--dawn);--tone:var(--sun);display:flex;gap:13px;width:100%;padding:16px 14px;align-items:center;text-align:left;background:var(--field);border-radius:16px}
+.bathPeriod+.bathPeriod {--tone:var(--moon);--wash:var(--dusk);margin-top:9px}
+.bathPeriod svg {flex:none;width:42px;height:42px;padding:9px;background:var(--wash);color:var(--tone);stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;border-radius:14px}
+.bathPeriod span {flex:1;min-width:0}
+.bathPeriod strong,#bathRule strong {font-weight:650}
+.bathPeriod small,#bathRule span {display:block;margin-top:3px;font-size:14px;color:var(--muted)}
+.bathPeriod i {flex:none;width:23px;height:23px;border:1.5px solid var(--muted);border-radius:8px;display:grid;place-items:center}
+.bathPeriod[aria-pressed=true] {background:var(--wash)}
+.bathPeriod[aria-pressed=true] svg {background:var(--field)}
+.bathPeriod[aria-pressed=true] small {color:var(--tone)}
+.bathPeriod[aria-pressed=true] i {background:var(--tone);border-color:var(--tone)}
+.bathPeriod[aria-pressed=true] i::after {content:"";width:10px;height:5px;border:solid var(--wash);border-width:0 0 2px 2px;transform:translateY(-1px) rotate(-45deg)}
+#bathRule {position:relative;width:100%;text-align:left;background:var(--field);border-radius:16px;padding:16px 36px 16px 16px}
+#bathRule span {white-space:pre-wrap;unicode-bidi:plaintext}
+#bathRule::after {position:absolute;right:18px;top:calc(50% - 4px)}
+#bathError:not(:empty) {margin:10px 0;color:var(--action);font-size:14px}
