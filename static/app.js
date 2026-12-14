@@ -693,20 +693,37 @@ function birthdayPreview(){
   $('leapHint').hidden=$('birthdayDate').value!=='29.02';
   const tag=$('birthdayTag').checked && m.username?' @'+m.username:'';
   const room=$('birthdayRoom').checked?' — '+m.wing+' · '+profileRoomNumber(m):'';
-  $('birthdayPreview').textContent='В поздравлении — '+m.name+tag+room;
+  const photo=$('birthdayPhoto').checked;
+  $('birthdayPreview').textContent=m.name+tag+room+(photo?'\nНа шарике будет фото, если оно доступно боту.':'\nНа шарике будет первая буква имени.');
+  $('birthdayAll').textContent=photo && room && (tag || !m.username)?'Снять всё':'Выбрать всё';
 }
+$('birthdayAll').onclick=()=>{
+  const all=$('birthdayPhoto').checked && $('birthdayRoom').checked && (!state.me.username || $('birthdayTag').checked);
+  $('birthdayPhoto').checked=$('birthdayRoom').checked=!all;
+  $('birthdayTag').checked=!all && !!state.me.username;
+  birthdayPreview();
+};
 function showBirthday(){
   const value=state.birthday || '';
+  const m=state.me;
+  const unconfirmed=value && !state.birthdaySource;
   $('birthdayPanel').hidden=demo || state.tester;
   $('birthdayCurrent').textContent=value;
-  $('birthdaySummary').textContent=value?'Поздравление в «Флудилке»':'Поздравления выключены';
+  $('birthdaySummary').textContent=unconfirmed?'Подтверди дату':!value?'Поздравления выключены':
+    state.shareTag || state.shareRoom || state.sharePhoto?'Поздравление во «Флудилке»':'Во «Флудилке» только имя';
+  $('birthdaySource').textContent=unconfirmed?'Источник даты неизвестен. Проверь и сохрани её, чтобы получать поздравления.':
+    state.birthdaySource==='telegram'?'Дата из профиля Telegram':state.birthdaySource==='sheet'?'Дата из таблицы соседей':'';
+  $('birthdaySource').hidden=!$('birthdaySource').textContent;
   $('birthdayDate').value=value;
   $('birthdayDelete').hidden=!value;
   $('birthdayRoom').checked=!!state.shareRoom;
   $('birthdayTag').checked=!!state.shareTag;
-  $('birthdayTag').closest('label').hidden=!state.me.username;
+  $('birthdayPhoto').checked=!!state.sharePhoto;
+  $('birthdayTag').closest('label').hidden=!m.username;
+  $('birthdayHandle').textContent=m.username?'@'+m.username:'';
+  $('birthdayAddress').textContent='Комната '+m.wing+' · '+profileRoomNumber(m);
   $('birthdayStatus').textContent='';
-  $('birthdayForm').querySelector('.primary').textContent=value?'Сохранить изменения':'Включить поздравления';
+  $('birthdayForm').querySelector('.primary').textContent=unconfirmed?'Подтвердить дату':value?'Сохранить изменения':'Включить поздравления';
   birthdayPreview();
 }
 $('birthdayForm').oninput=birthdayPreview;
@@ -722,7 +739,7 @@ async function saveBirthday(birthday){
   buttons.forEach(b=>b.disabled=true);
   try{
     const result=await api('birthday',{birthday,shareRoom:$('birthdayRoom').checked,
-      shareTag:$('birthdayTag').checked,address:[m.wing,m.num,m.side]});
+      shareTag:$('birthdayTag').checked,sharePhoto:$('birthdayPhoto').checked,address:[m.wing,m.num,m.side]});
     if(m!==state.me)return;
     Object.assign(state,result);
     showBirthday();

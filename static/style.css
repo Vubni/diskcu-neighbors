@@ -723,6 +723,9 @@ dialog::backdrop {background:#1011168a}
 #form .choices input:focus-visible+span {outline-offset:1px}
 #form .choices label:has(input:disabled){opacity:.7}
 #birthdayForm .birthdayOption {display:flex;align-items:center;gap:10px;font-weight:510;min-height:44px}
+#birthdayForm .birthdayChoices {display:flex;align-items:center;justify-content:space-between;font-size:14px;font-weight:600;gap:6px;margin-top:8px}
+#birthdayHandle,#birthdayPreview {overflow-wrap:anywhere}
+#birthdayPreview {white-space:pre-line}
 #birthdayDate {margin-bottom:8px}
 #birthdayPreview {font-size:14px;line-height:1.4;margin:8px 0 16px;padding:12px;background:var(--soft);border-radius:12px}
 #list:has(.empty) {margin-bottom:12px}

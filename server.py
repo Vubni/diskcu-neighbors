@@ -64,6 +64,7 @@ def planned_addresses():
 
 
 POLICY_VERSION = "2026-12-14"
+BIRTHDAY_CHOICE_VERSION = "2026-12-15"
 REQUIRE_ROOM_APPROVAL = os.getenv("REQUIRE_ROOM_APPROVAL") == "1"
 PLANNED_BLOCKS = {(wing,num) for wing,num,_ in planned_addresses()}
 INACTIVE_DAYS = 180
@@ -155,9 +156,19 @@ def setup():
         if "share_room" not in {r[1] for r in db.execute("PRAGMA table_info(birthdays)")}:
             db.execute("ALTER TABLE birthdays ADD COLUMN share_room INTEGER NOT NULL DEFAULT 0")
         birthday_columns = {r[1] for r in db.execute("PRAGMA table_info(birthdays)")}
-        for column,kind in (("tag","TEXT"),("chosen_at","INTEGER"),("choice_version","TEXT")):
+        for column,kind in (("tag","TEXT"),("chosen_at","INTEGER"),("choice_version","TEXT"),
+                            ("share_photo","INTEGER NOT NULL DEFAULT 0")):
             if column not in birthday_columns:
                 db.execute(f"ALTER TABLE birthdays ADD COLUMN {column} {kind}")
+        db.execute("""CREATE TABLE IF NOT EXISTS birthday_candidates (
+                      id INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
+                      day_month TEXT NOT NULL, source TEXT NOT NULL, checked_at INTEGER NOT NULL)""")
+        db.execute("""CREATE VIEW IF NOT EXISTS birthday_profiles AS
+                      SELECT b.*, CASE
+                        WHEN b.chosen_at IS NOT NULL AND b.choice_version IS NOT NULL THEN 'profile'
+                        WHEN c.source IN ('telegram','sheet') THEN c.source END AS source
+                      FROM birthdays b LEFT JOIN birthday_candidates c
+                      ON c.id=b.id AND c.day_month=b.day_month""")
         db.execute("""CREATE TRIGGER IF NOT EXISTS birthday_move AFTER UPDATE OF wing,num,side ON people
                    WHEN (OLD.wing,OLD.num,OLD.side)!=(NEW.wing,NEW.num,NEW.side) BEGIN
                      UPDATE birthdays SET share_room=0 WHERE id=NEW.id;
@@ -738,12 +749,14 @@ def api(db, route, data, user):
     if route == "birthday":
         tag = None
         share_room = False
+        share_photo = False
         value = data.get("birthday")
         db.execute("BEGIN IMMEDIATE")
         if not db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone():
             raise Problem(403,"Сначала заверши регистрацию.")
         if value == "":
             db.execute("DELETE FROM birthdays WHERE id=?", (uid,))
+            db.execute("DELETE FROM birthday_candidates WHERE id=?", (uid,))
         else:
             if not isinstance(value,str) or not re.fullmatch(r"[0-9]{2}\.[0-9]{2}",value):
                 raise Problem(400,"Введи день и месяц в формате ДД.ММ.")
@@ -752,17 +765,20 @@ def api(db, route, data, user):
             except ValueError:
                 raise Problem(400,"Такой даты нет. Проверь день и месяц.")
             share_room = data.get("shareRoom") is True
+            share_photo = data.get("sharePhoto") is True
             tag = user.get("username") if data.get("shareTag") is True else None
             if share_room:
                 saved = db.execute("SELECT wing,num,side FROM people WHERE id=?",(uid,)).fetchone()
                 if list(saved)!=data.get("address"):
                     raise Problem(409,"Комната изменилась. Открой профиль заново.")
-            db.execute("""INSERT INTO birthdays(id,day_month,share_room,tag,chosen_at,choice_version)
-                          VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+            db.execute("""INSERT INTO birthdays(id,day_month,share_room,tag,chosen_at,choice_version,share_photo)
+                          VALUES(?,?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
                           day_month=excluded.day_month, share_room=excluded.share_room, tag=excluded.tag,
-                          chosen_at=excluded.chosen_at,choice_version=excluded.choice_version""",
-                       (uid,value,int(share_room),tag,int(time.time()),POLICY_VERSION))
-        return {"birthday":value,"shareRoom":bool(value and share_room),"shareTag":bool(value and tag)}
+                          chosen_at=excluded.chosen_at,choice_version=excluded.choice_version,
+                          share_photo=excluded.share_photo""",
+                       (uid,value,int(share_room),tag,int(time.time()),BIRTHDAY_CHOICE_VERSION,int(share_photo)))
+        return {"birthday":value,"birthdaySource":"profile" if value else None,
+                "shareRoom":share_room,"shareTag":bool(tag),"sharePhoto":share_photo}
     if route == "agreements":
         return agreement_api(db, data, uid, tester)
     if route in ("admin-list", "evict", "resolve-capacity","approve-room"):
@@ -970,11 +986,14 @@ def resident_state(db, uid, me, tester_id=None):
         progress[scope] = dict(done=agreement_progress(items,area,total) if topics else 0,
                                total=len(topics), started=len(active))
     birthday = tester_id is None and db.execute(
-        "SELECT day_month,share_room AND choice_version IS NOT NULL,tag FROM birthdays WHERE id=?", (uid,)).fetchone()
+        "SELECT * FROM birthday_profiles WHERE id=?", (uid,)).fetchone()
+    chosen = birthday and birthday["source"]=="profile"
     return dict(activity=activity(db,uid) if tester_id is None else {},
                 marketEnabled=MARKET_APPROVED and not DEMO and tester_id is None,
-                shareTag=bool(birthday and birthday[2] and birthday[2]==me["username"]),
-                shareRoom=bool(birthday and birthday[1]), birthday=birthday[0] if birthday else "", agreementCount=count, agreementPending=pending,
+                shareTag=bool(chosen and birthday["tag"] and birthday["tag"]==me["username"]),
+                shareRoom=bool(chosen and birthday["share_room"]), sharePhoto=bool(chosen and birthday["share_photo"]),
+                birthday=birthday["day_month"] if birthday else "", birthdaySource=birthday["source"] if birthday else None,
+                agreementCount=count, agreementPending=pending,
                 agreementProgress=progress,
                 me=dict(me,single=single), neighbors=[dict(row) for row in rows], tester=tester_id is not None)
 
