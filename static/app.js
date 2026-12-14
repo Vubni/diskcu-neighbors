@@ -506,17 +506,17 @@ try{
   if(saved==='light' || saved==='dark') themePreference=saved;
 }catch{}
 function applyTheme(){
-  const systemTheme=tg?.initData?tg.colorScheme:(mediaTheme.matches?'dark':'light');
-  const mode=themePreference || systemTheme;
-  for(const btn of themeButtons)btn.setAttribute('aria-pressed',String(btn.dataset.mode===(themePreference||'auto')));
+  const systemTheme=mediaTheme.matches?'dark':'light';
+  const mode=themePreference || (['light','dark'].includes(tg?.colorScheme)?tg.colorScheme:systemTheme);
+  for(const btn of themeButtons)btn.setAttribute('aria-pressed',String(btn.dataset.mode===mode));
   document.documentElement.dataset.theme=mode;
   const chrome=getComputedStyle(document.documentElement).getPropertyValue('--paper').trim();
   document.querySelector('meta[name=theme-color]').content=chrome;
   if(tg?.isVersionAtLeast?.('6.9')){tg.setHeaderColor(chrome);tg.setBackgroundColor(chrome);}
 }
 for(const btn of themeButtons) btn.onclick=()=>{
-  themePreference=btn.dataset.mode==='auto'?null:btn.dataset.mode;
-  try{if(themePreference)localStorage.setItem('neighbors-theme',themePreference);else localStorage.removeItem('neighbors-theme');}catch{}
+  themePreference=btn.dataset.mode;
+  try{localStorage.setItem('neighbors-theme',themePreference);}catch{}
   applyTheme();
 };
 mediaTheme.addEventListener('change',applyTheme);tg?.onEvent('themeChanged',applyTheme);applyTheme();
@@ -1047,7 +1047,7 @@ async function openRoom(room){
   }
 }
 $('backRoom').onclick=()=>showPage('explore');
-let adminPeople=[], adminConflicts=[], adminTab='conflicts', adminLoading=false;
+let adminPeople=[], adminConflicts=[], adminTab=null, adminLoading=false;
 function showAdminTab(tab){
   adminTab=tab;
   for(const [name,button,section] of [
@@ -1061,19 +1061,45 @@ function showAdminTab(tab){
   }
 }
 function updateAdminCounts(){
-  $('adminConflictsTab').textContent='Расхождения '+adminConflicts.length;
-  $('adminResidentsTab').textContent='Жильцы '+adminPeople.length;
+  for(const [tab,label,total] of [
+    [$('adminResidentsTab'),'Жильцы',adminPeople.length],
+    [$('adminConflictsTab'),'Расхождения',adminConflicts.length]
+  ]){
+    const count=document.createElement('span');
+    count.className='countBadge';
+    count.textContent=total;
+    tab.replaceChildren(label+' ',count);
+  }
 }
 $('adminConflictsTab').onclick=()=>showAdminTab('conflicts');
 $('adminResidentsTab').onclick=()=>showAdminTab('residents');
+function confirmAdmin(title,target,text,action,danger=false){
+  const dialog=$('adminConfirm');
+  if(dialog.open)return false;
+  $('adminConfirmTitle').textContent=title;
+  $('adminConfirmTarget').textContent=target;
+  $('adminConfirmText').textContent=text;
+  $('adminConfirmAction').textContent=action;
+  $('adminConfirmAction').classList.toggle('danger',danger);
+  dialog.returnValue='';
+  dialog.showModal();
+  return new Promise(resolve=>{
+    dialog.addEventListener('close',()=>resolve(dialog.returnValue==='confirm'),{once:true});
+  });
+}
 function evictButton(resident,status,onEvicted){
   const button=document.createElement('button');
-  button.className='link';button.textContent='Выселить';
-  button.setAttribute('aria-label','Выселить '+resident.name);
+  button.type='button';
+  button.className='removeResident';
+  button.title='Снять регистрацию';
+  button.setAttribute('aria-label',button.title+' · '+resident.name);
+  button.innerHTML='<svg aria-hidden="true" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1m0-11h6"/></svg>';
+  if(onEvicted)button.append(button.title);
   button.onclick=async()=>{
     const {id,wing,num,side}=resident;
     const room=wing+' · '+profileRoomNumber(resident);
-    if(!window.confirm('Выселить '+resident.name+' из комнаты '+room+'?'))return;
+    if(!await confirmAdmin('Снять регистрацию?',resident.name+' · '+room+' · ID '+id,
+      'Профиль и дата рождения удалятся. Голоса по договорённостям в комнате и блоке сбросятся.','Снять',true))return;
     button.disabled=true;
     try{
       await api('evict',{id,wing,num,side});
@@ -1099,14 +1125,14 @@ function renderAdmin(){
   for(const resident of adminPeople){
     const room=profileRoomNumber(resident);
     const searchText=[resident.name,resident.id,resident.wing+room,resident.wing+' '+room].join(' ').toLowerCase();
-    if(!searchText.includes(query) && !room.includes(addressQuery(query)))continue;
+    if(!searchText.includes(query) && !addressQuery(resident.wing+room).includes(addressQuery(query)))continue;
     const row=document.createElement('div'), info=document.createElement('div');
     const name=document.createElement('strong'), address=document.createElement('small');
     row.className='adminResident';
     name.dir='auto';name.textContent=resident.name;
-    address.textContent='Корпус '+resident.wing+' · '+room+' · ID '+resident.id;
+    address.textContent=resident.wing+' · '+room+' · ID '+resident.id;
     info.append(name,address);
-    row.append(info,evictButton(resident,$('adminStatus')));list.append(row);
+    row.append(avatar(resident),info,evictButton(resident,$('adminStatus')));list.append(row);
   }
   if(!list.childElementCount){
     const empty=document.createElement('p');
@@ -1154,7 +1180,8 @@ function renderConflicts(){
       button.textContent=capacity+' места';
       button.onclick=async()=>{
         const addresses=reports.map(r=>r.num+side).join(', ');
-        if(!window.confirm('Установить по '+capacity+' места в комнатах '+addresses+' корпуса '+wing+'?'))return;
+        if(!await confirmAdmin('Изменить вместимость?','Корпус '+wing+' · '+addresses,
+          'В каждой из этих комнат станет по '+capacity+' места.','Сохранить'))return;
         row.disabled=true;
         message.textContent='Сохраняем…';
         try{
@@ -1184,14 +1211,15 @@ async function loadAdmin(){
   $('adminStatus').textContent='Загрузка…';
   try{
     const result=await api('admin-list');
-    $('approvalForm').hidden=!result.approvals;
+    $('approvalSection').hidden=!result.approvals;
     adminPeople=result.people;
     adminConflicts=result.conflicts;
     renderConflicts();
     renderAdmin();
-    showAdminTab(adminTab);
+    showAdminTab(adminTab || (adminConflicts.length?'conflicts':'residents'));
     $('adminStatus').textContent='';
     $('adminSections').hidden=false;
+    if(activePage==='profile' && $('adminPanel').open)$('adminPanel').scrollIntoView({block:'start'});
   }catch(error){
     $('adminStatus').textContent=error.message;
     $('adminRetry').hidden=false;
@@ -1206,16 +1234,20 @@ $('approvalForm').onsubmit=async event=>{
     msg.textContent='Укажи Telegram ID и полный адрес, например A · 302a.';
     return;
   }
-  const button=event.submitter || $('approvalForm').querySelector('button');
-  if(button.disabled)return;
-  button.disabled=true;
-  const revoke=button.value==='revoke';
+  const form=$('approvalForm'), revoke=event.submitter?.value==='revoke';
+  if(form.inert)return;
+  const address={wing:parts.wing,num:Number(parts.num),side:parts.side||'a'};
+  if(!await confirmAdmin(revoke?'Отозвать доступ?':'Разрешить регистрацию?',
+    'ID '+id+' · '+address.wing+' · '+profileRoomNumber(address),
+    revoke?'Зарегистрироваться по этому разрешению больше не получится.':'Доступ действует один раз в течение суток и заменит прежнее разрешение.',
+    revoke?'Отозвать':'Разрешить',revoke))return;
+  form.inert=true;
   try{
-    await api('approve-room',{id,wing:parts.wing,num:Number(parts.num),side:parts.side||'a',revoke});
+    await api('approve-room',{id,...address,revoke});
     msg.textContent=revoke?'Разрешение отозвано.':'Регистрация для ID '+id+' разрешена на 24 часа.';
     $('approvalForm').reset();
   }catch(e){msg.textContent=e.message;}
-  finally{button.disabled=false;}
+  finally{form.inert=false;}
 };
 $('adminRetry').onclick=loadAdmin;
 $('adminPanel').ontoggle=()=>{
