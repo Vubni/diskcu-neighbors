@@ -28,6 +28,7 @@
   form.oninput=updateDraft;
   $('openMarket').hidden=false;
   $('openMarket').onclick=()=>{
+    $('draftNote').hidden=!!state.marketEnabled || !preview.hidden;
     $('itemWing').textContent=state.me.wing;
     updateDraft();
     showPage('market');
@@ -58,7 +59,7 @@
   $('editListing').onclick=()=>showPreview(false);
 
   // The sale and purchase forms remember their own pricing options.
-  options('marketKinds','kind',['Продам','Отдам','Куплю']);
+  options('marketKinds','kind',['Продам','Отдам','Куплю'],true);
   form.elements.kind[0].defaultChecked=true;
   const defaults=()=>({
     'Продам':{mode:'exact',value:'',max:''},
@@ -342,9 +343,10 @@
       button.append(image);album.append(button);
     });
     album.dataset.count=photos.length;
+    $('publishedPost').hidden=true;
     $('publish').hidden=!state.marketEnabled;
     $('postNotice').textContent=state.marketEnabled?
-      'В топике «Барахолка» будут видны объявление и ссылка на твой профиль.':
+      'Участники группы «ЦУ в Диске» увидят пост и ссылку на твой Telegram. После удаления профиля пост останется в группе.':
       'Это черновик. Публикация в топике пока отключена.';
     $('editListing').textContent='Изменить объявление';
     showPreview(true);
@@ -355,7 +357,13 @@
     $('publish').disabled=$('editListing').disabled=$('marketBack').disabled=true;
     $('postNotice').textContent='Публикуем…';
     try{
-      await api('market',{...draft,confirm:true,photos:photos.map(src=>src.split(',')[1])});
+      const sent=await api('market',{...draft,confirm:true,photos:photos.map(src=>src.split(',')[1])});
+      if(Number.isSafeInteger(sent.messageId) && sent.messageId>0){
+        const link=$('publishedPost');
+        link.href=$('marketTopic').href.replace(/\d+$/,String(sent.messageId));
+        link.hidden=false;
+        if(tg)link.onclick=e=>{e.preventDefault();tg.openTelegramLink(link.href);};
+      }
       $('postNotice').textContent='Объявление опубликовано в «Барахолке».';
       $('marketTitle').textContent='Опубликовано';
       $('publish').hidden=true;

@@ -684,7 +684,10 @@ const buildingMap = (() => {
       `<g class="campusPoint" transform="translate(${x} ${y})">
         <circle r="30"/><path transform="scale(1.8) translate(-12 -12)" d="${path}"/>
         <text y="61">${name}</text></g>`).join('')).join('');
-    const entrances=[[278,185,0],[666,467,270],[665,920,270],[594,985,0],[167,981,0],[288,386,90]];
+    const entrances=[
+      ['A',278,185,0],['B',666,467,270],['C',665,920,270],
+      ['C',594,985,0],['D',167,981,0],['E',288,386,270]
+    ];
     const footprints=[
       ['A','17к5','M122 80 442 85 437 252 353 250 353 174 202 169 198 246 117 243Z',280,130],
       ['B','17к3','M395 339 655 344 651 508 572 505 574 415 541 412 540 425 392 423Z',492,384],
@@ -696,7 +699,7 @@ const buildingMap = (() => {
       const available=Object.hasOwn(buildings,id);
       const action=available?`role="button" tabindex="0" data-campus-building="${id}" aria-label="Открыть корпус ${id}, ${address}"`:
         `role="button" tabindex="0" data-room-list="${id}" aria-label="Комнаты корпуса ${id}, ${address}"`;
-      return `<g class="campusBlock ${available?'available':''}" ${action}><title>Корпус ${id} · ${address}</title><path d="${d}"/><text class="campusLetter" x="${x}" y="${y}">${id}</text><text class="campusAddress" x="${x}" y="${y+28}">${address}</text></g>`;
+      return `<g class="campusBlock ${state.me?.wing===id?'own':''} ${available?'available':''}" ${action}><title>Корпус ${id} · ${address}</title><path class="brickEdge" transform="translate(0 11)" d="${d}"/><path class="campusRoof" d="${d}"/><text class="campusLetter" x="${x}" y="${y}">${id}</text><text class="campusAddress" x="${x}" y="${y+28}">${address}</text></g>`;
     }).join('');
     const drives='M-48 -80V953Q-48 1007 6 1007H100 M-48 303 883 310 984 317 M331 306 331 457 M640 308 636 151 775 154Q798 154 801 126T818 92H1007 M676 310 681 768 M542 527 749 530 798 609 840 638 M882 312 857 485 799 609 740 716 720 755Q709 769 688 769L542 766 M750 529 754 393Q754 371 777 365H872 M335 852 334 881 M332 950 331 1006 M100 1007 656 1001 M270 1005 268 1093 M374 1005V1069L366 1090 336 1101 M332 1005V1101';
     const ring='M255 456 522 461Q546 467 548 494L541 813Q539 840 512 852L251 851 232 844Q223 830 224 810L225 488Q228 464 255 456Z';
@@ -711,12 +714,13 @@ const buildingMap = (() => {
     }).join('');
     const streetLines='M1040 -30 950 408Q936 488 900 556L553 1253 463 1431M-130 1251H1080';
     return `<div class="campusBoard">
-      <div class="campusHead"><strong>Территория Диска</strong><span>A, B, D — планы этажей · C, E — списки комнат</span></div>
+      <div class="campusHead"><strong>Территория Диска</strong><span>${state.me&&!demo&&!state.tester?'Твой корпус · '+state.me.wing:'A, B, D — планы этажей · C, E — комнаты'}</span></div>
       <svg class="campusMap" viewBox="-90 0 1150 1400" role="group" aria-label="Корпуса, входы, парк и сервисы общежития">
         <defs><path id="campusDrives" d="${drives} ${ring}"/><path id="campusStreet" d="M653 1025 903 539Q929 482 949 393L1027 -28"/><clipPath id="campus-shop-clip"><rect width="32" height="32" rx="6"/></clipPath>${shopSymbols}</defs>
         <rect x="-90" y="0" width="1150" height="1400" fill="var(--campus-ground)"/>
         <g class="campusLawn"><rect x="244" y="479" width="275" height="350" rx="33"/><rect x="559" y="537" width="117" height="202" rx="25"/></g>
-        <g class="campusPaths"><path d="M226 520Q269 518 269 569V737Q269 793 224 795 M548 526Q492 526 492 576V747Q492 794 541 795 M225 606H269 M492 711H543"/></g>
+        <g class="campusPaths"><path d="M225 540H542M225 755H542M326 457V850M458 460V850M225 644H340M417 644H542M378 456V548M378 746V854"/></g>
+        <g class="campusPaths"><circle cx="379" cy="636" r="44"/></g>
         <g class="campusTrees">${trees.map(([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${r}"/>`).join('')}</g>
         <g class="campusRoads"><use href="#campusDrives" class="campusRoadEdge"/><use href="#campusDrives"/></g>
         <g class="campusStreet"><path d="${streetLines}"/><path class="campusStreetDash" d="${streetLines}"/></g>
@@ -731,8 +735,8 @@ const buildingMap = (() => {
           <text x="815" y="1367">М Ботанический сад →</text>
           ${markers}
         </g>
-        <g class="campusDoors" aria-hidden="true">${entrances.map(([x,y,r])=>
-          `<path transform="translate(${x} ${y}) rotate(${r})" d="M0 -10 12 10H-12Z"/>`).join('')}</g>
+        <g class="campusDoors" aria-hidden="true">${entrances.map(([wing,x,y,r])=>
+          `<path data-entrance="${wing}" transform="translate(${x} ${y}) rotate(${r})" d="M0 -10 12 10H-12Z"/>`).join('')}</g>
         <g aria-hidden="true">${shopMarkers}</g>
         <g class="campusParking" transform="translate(807 489)"><rect x="-21" y="-25" width="42" height="45" rx="10"/><text y="9">P</text></g>
         <g class="campusStreets"><text><textPath href="#campusStreet" startOffset="12%">Сельскохозяйственная ул.</textPath></text><text x="166" y="1301">ул. Вильгельма Пика</text></g>

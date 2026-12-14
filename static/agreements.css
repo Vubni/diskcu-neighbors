@@ -76,3 +76,9 @@
 .agPending {display:inline-block;min-width:20px;border-radius:50%;background:var(--signal);color:#191716;font-size:13px}
 #tabs .hasProposal {position:relative}
 #tabs .hasProposal::after {content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--signal)}
+.campusRule {color:var(--muted);line-height:1.5}
+#agreements [data-action=save] {position:sticky;bottom:calc(87px + var(--bottom));z-index:1;box-shadow:0 5px 16px #14151422}
+#agreements .agOption {min-height:42px}
+#agreements .agText {scroll-margin-bottom:calc(170px + var(--bottom))}
+@media(max-height:740px){#agreements [data-action=save]{bottom:calc(69px + var(--bottom))}}
+@media(max-height:500px){#agreements [data-action=save]{position:static}}

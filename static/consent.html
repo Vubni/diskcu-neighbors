@@ -1,9 +1,19 @@
 <!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Согласие · Соседи</title>
 <style>
-:root{color-scheme:light dark}*{box-sizing:border-box}body{overflow-wrap:anywhere;margin:0;background:#f7f6f4;color:#242124;font:16px/1.55 system-ui,sans-serif}main{max-width:38rem;margin:auto;padding:28px 20px 52px}header{font-weight:750;color:#9e3325}h1{font-size:clamp(26px,8vw,32px);text-wrap:balance;line-height:1.13;letter-spacing:-.04em}h2{font-size:19px;margin:26px 0 6px}p{margin:5px 0}small{color:#645b5c}@media(prefers-color-scheme:dark){body{background:#19191c;color:#f4f1ef}header{color:#ff9988}small{color:#cdc5c4}}
-</style></head><body><main><header>соседи. · Диск</header><h1>Согласие на обработку персональных данных</h1><p>Я добровольно разрешаю Иманаеву Егору Алексеевичу использовать данные моего аккаунта Telegram (ID, имя, доступные имя пользователя и ссылку на фото), выбранный корпус, блок и комнату для регистрации, поиска соседей и связи с ними. Разрешаю показывать профиль и адрес другим зарегистрированным участникам каталога. Жильцы указывают адрес самостоятельно.</p>
+:root{color-scheme:light;--ink:#171818;--bg:#f6f6f4;--muted:#62635f;--accent:#ac3014;--line:#ddded9}
+:root[data-theme=dark]{color-scheme:dark;--ink:#f7f7f2;--bg:#151616;--muted:#b3b6b1;--accent:#ff9677;--line:#383a39}
+*{box-sizing:border-box}body{margin:auto;max-width:43rem;padding:24px clamp(18px,5vw,36px) 55px;overflow-wrap:anywhere;background:var(--bg);color:var(--ink);font:16px/1.53 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+header{font-weight:760;letter-spacing:-.02em;color:var(--accent);border-bottom:1px solid var(--line);padding-bottom:14px}
+a{color:var(--accent);text-underline-offset:3px}h1{font-size:clamp(28px,7vw,36px);line-height:1.07;letter-spacing:-.035em;margin:28px 0 16px}
+h2{font-size:20px;letter-spacing:-.02em;line-height:1.25;margin:28px 0 8px;scroll-margin-top:16px}p{margin:8px 0}small{color:var(--muted)}p:last-child{margin-top:24px}
+</style><script>
+let mode;try{mode=localStorage.getItem('neighbors-theme')}catch{}
+document.documentElement.dataset.theme=['light','dark'].includes(mode)?mode:(matchMedia('(prefers-color-scheme:dark)').matches?'dark':'light');
+</script></head><body><main><header>соседи. · Диск</header><h1>Согласие на обработку персональных данных</h1><p>Я добровольно разрешаю Иманаеву Егору Алексеевичу использовать данные моего аккаунта Telegram (ID, имя, доступные имя пользователя и ссылку на фото), выбранный корпус, блок и комнату для регистрации, поиска соседей и связи с ними. Разрешаю показывать профиль и адрес другим зарегистрированным участникам каталога. Жильцы указывают адрес самостоятельно. В режиме проверки администратор может сверить мой Telegram ID и адрес и разрешить регистрацию по этому адресу на 24 часа.</p>
 <p>Если я использую договорённости, разрешаю сохранять выбранные условия или введённый мной текст и связывать подтверждение с моим Telegram ID для подсчёта ответов и проверки доступа. Участники выбранной мной комнаты или блока видят общий пункт и число подтверждений.</p>
+<p>Приложение хранит настройки уведомлений и последние события, чтобы сообщать об изменениях состава и договорённостей. Для нового профиля личные сообщения Telegram включаются отдельно.</p>
+<p>Отметки ванной, поздравления в группе и отправка объявлений доступны по желанию. Можно пользоваться каталогом без них. Подробности и круг получателей указаны в <a href="/privacy">политике</a> и в самих разделах.</p>
 <p>Разрешаю автоматизированные сбор, запись, систематизацию, хранение, уточнение, использование, предоставление указанным участникам, блокирование и удаление этих данных для перечисленных целей. Сервер фиксирует дату и редакцию согласия. Оно действует в период использования сервиса до отзыва или окончания срока хранения профиля (180 дней после последнего входа, проверка каждый час).</p>
 <p>Могу отозвать согласие в профиле кнопкой удаления или обратиться к оператору в Telegram <a href="https://t.me/egor_vubni">@egor_vubni</a>. Отказ оставляет доступ к демонстрационному просмотру вне Telegram. При новой регистрации согласие запрашивается отдельно. Для ранее зарегистрированных жильцов сохраняется существующий профиль.</p>
-<p><small>Редакция от 11 декабря 2026 года. <a href="/privacy">Политика обработки данных</a>.</small></p></main></body></html>
+<p><small>Редакция от 14 декабря 2026 года. <a href="/privacy">Политика обработки данных</a>.</small></p></main></body></html>

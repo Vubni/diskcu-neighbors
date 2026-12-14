@@ -46,7 +46,7 @@ async function start(page, user) {
 
 async function join(request, user, block, wing = "A", side = "a") {
   const response = await request.post("/api/join", {
-    data: { wing, num: block, side, capacity: 3, consent: "2026-12-11" },
+    data: { wing, num: block, side, capacity: 3, consent: "2026-12-14" },
     headers: { Authorization: "tma " + signedInitData(user) },
   });
   await expect(response).toBeOK();
@@ -58,11 +58,13 @@ test("registers in Telegram, changes capacity and keeps the room after reload", 
   const user = { id: 7001 + offset, first_name: "Тестовый жилец", username: "test_resident" };
   const errors = await start(page, user);
 
+  await page.locator("#wings label").first().click();
   await page.getByLabel("Номер блока").fill(String(block));
+  await page.locator("#sides label").first().click();
   await page.locator("#privacyConsent").check();
-  await page.getByRole("button", { name: /Продолжить/ }).click();
-  await page.locator("#capacity").fill("3");
-  await page.getByRole("button", { name: /Заселиться/ }).click();
+  await page.getByRole("button", { name: /Проверить адрес/ }).click();
+  await page.locator("#capacity label").nth(1).click();
+  await page.getByRole("button", { name: /Сохранить комнату/ }).click();
   await expect(page.getByRole("heading", { name: "Мой профиль" })).toBeVisible();
   await expect(page.locator("#myName")).toHaveText(user.first_name);
   await expect(page.locator("#myRoom")).toHaveText(`${block}a`);
@@ -128,7 +130,8 @@ test("opens a public preview without resident API calls and remembers the chosen
   });
   const errors = await start(page);
   await expect(page.locator("#status")).toContainText("Режим просмотра");
-  await expect(page.getByRole("button", { name: "Тёмная тема" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("html")).toHaveAttribute("data-theme","dark");
+  await expect(page.locator('[data-mode="auto"]')).toHaveAttribute("aria-pressed","true");
   await page.getByRole("button", { name: "Светлая тема" }).click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await page.reload();
@@ -184,12 +187,13 @@ test("opens both lower floors of building A with their room and facility labels"
   const errors = await start(page, user);
   await page.setViewportSize({ width: 320, height: 800 });
 
+  await page.locator("#wings label").first().click();
   await page.getByLabel("Номер блока").fill(number);
   await expect(page.locator("#sides")).toBeHidden();
   await page.locator("#privacyConsent").check();
-  await page.getByRole("button", { name: /Продолжить/ }).click();
-  await page.locator("#capacity").fill("3");
-  await page.getByRole("button", { name: /Заселиться/ }).click();
+  await page.getByRole("button", { name: /Проверить адрес/ }).click();
+  await page.locator("#capacity label").nth(1).click();
+  await page.getByRole("button", { name: /Сохранить комнату/ }).click();
   await expect(page.locator("#myRoom")).toHaveText(number);
   await page.getByRole("button", { name: "Карта", exact: true }).click();
   await expect(page.getByRole("button", { name: "1 этаж", exact: true })).toHaveAttribute("aria-pressed", "true");
@@ -294,15 +298,13 @@ test("handles a first visit with the bundled Telegram SDK, then a move to a room
     tgWebAppData: signedInitData({ id, first_name: "Новосёл" }),
   });
   await page.goto("/#" + params);
-  await page.fill("#num", "407.б");
+  await page.fill("#num", "A · 407б");
   await expect(page.locator("#addressHint")).toContainText("407b");
   await page.check("#privacyConsent");
   await page.click("#submit");
-  await page.locator("#capacity:visible, #myRoom:visible").first().waitFor();
-  if (await page.locator("#capacity").isVisible()) {
-    await page.fill("#capacity","3");
-    await page.click("#submit");
-  }
+  await expect(page.locator("#confirmAddress")).toBeVisible();
+  if (await page.locator("#capacity").isVisible()) await page.locator("#capacity label").nth(1).click();
+  await page.click("#submit");
   await expect(page.locator("#myRoom")).toHaveText("407b");
   await page.click("#seeNeighbors");
   await page.click('[data-page="map"]');
@@ -312,11 +314,9 @@ test("handles a first visit with the bundled Telegram SDK, then a move to a room
   await page.fill("#num", "303");
   await expect(page.locator("#sides")).toBeHidden();
   await page.click("#submit");
-  await page.locator("#capacity:visible, #myRoom:visible").first().waitFor();
-  if (await page.locator("#capacity").isVisible()) {
-    await page.fill("#capacity","2");
-    await page.click("#submit");
-  }
+  await expect(page.locator("#confirmAddress")).toBeVisible();
+  if (await page.locator("#capacity").isVisible()) await page.locator("#capacity label").nth(0).click();
+  await page.click("#submit");
   await expect(page.locator("#myRoom")).toHaveText("303");
   await page.click('[data-page="map"]');
   await page.click("#mapOwnRoom");
@@ -537,6 +537,24 @@ test("single-room neighbors show once, search the entire floor and open the righ
   expect(errors).toEqual([]);
 });
 
+test("all six entrance arrows point into their buildings", async ({page}) => {
+  const errors=await start(page);
+  await page.click('[data-page="map"]');
+  await page.click('[data-territory]');
+  const arrows=page.locator('.campusDoors [data-entrance]');
+  await expect(arrows).toHaveCount(6);
+  const directions=await arrows.evaluateAll(paths=>paths.map(arrow=>{
+    const id=arrow.dataset.entrance;
+    const roof=document.querySelector(`[data-campus-building="${id}"] .campusRoof, [data-room-list="${id}"] .campusRoof`);
+    const matrix=roof.getCTM().inverse().multiply(arrow.getCTM());
+    const tip=arrow.getPointAtLength(0);
+    const inside=scale=>roof.isPointInFill(new DOMPoint(tip.x*scale,tip.y*scale).matrixTransform(matrix));
+    return inside(3) && !inside(-3) ? id : 'reversed '+id;
+  }));
+  expect(directions.sort()).toEqual(['A','B','C','C','D','E']);
+  expect(errors).toEqual([]);
+});
+
 test("rooms search spans floors and returns from map to filtered results", async ({ page, request }, info) => {
   const user = { id: 8200 + projectOffset(info), first_name: "Жилец каталога" };
   await join(request, user, 201);
@@ -726,7 +744,7 @@ test("admin navigation, a long resident name, cancellation and removal in a disp
 test("market keeps photos local, switches covers and waits for explicit publication", async ({page,request},testInfo)=>{
   const offset=projectOffset(testInfo);
   const user={id:11201+offset,first_name:"Аня",username:"username"};
-  await join(request,user,315+offset,"B");
+  await join(request,user,303+offset,"B");
   const errors=await start(page,user);
   const sent=[];
   page.on("request",r=>{if(r.url().includes("/api/market"))sent.push(r.url());});
@@ -766,8 +784,8 @@ test("market keeps photos local, switches covers and waits for explicit publicat
 test("global resident search and activity preferences",async({page,request},testInfo)=>{
   const offset=projectOffset(testInfo);
   const user={id:11301+offset,first_name:"Игорь"};
-  await join(request,user,317+offset,"B");
-  await join(request,{id:11311+offset,first_name:"Новый сосед"},317+offset,"B","b");
+  await join(request,user,305+offset,"B");
+  await join(request,{id:11311+offset,first_name:"Новый сосед"},305+offset,"B","b");
   await join(request,{id:11321+offset,first_name:"Артём",username:"art_person"+offset},312+offset,"D");
   const errors=await start(page,user);
   await page.click('[data-page="explore"]');
@@ -776,8 +794,8 @@ test("global resident search and activity preferences",async({page,request},test
   await expect(page.locator("#foundPeople")).toContainText("D · "+(312+offset));
   await page.fill("#roomQuery","артем");
   await expect(page.locator("#foundPeople")).toContainText("Артём");
-  await page.fill("#roomQuery",String(317+offset));
-  await expect(page.locator("#roomList")).toContainText(String(317+offset));
+  await page.fill("#roomQuery",String(305+offset));
+  await expect(page.locator("#roomList")).toContainText(String(305+offset));
   await page.click('[data-page="profile"]');
   await page.click("#activityPanel summary");
   await expect(page.locator("#activityCount")).toHaveText("1");
@@ -934,6 +952,9 @@ test("agreement notices open the correct section, keep the other unread and show
   await page.click('[data-page="profile"]');
   await page.click("#activityPanel summary");
   await expect(page.locator("#activityCount")).toHaveText("3");
+  await expect(page.locator("#alertSummary")).toHaveText("Только в приложении");
+  await page.check("#telegramAlert");
+  await expect(page.locator("#activityPanel")).not.toHaveAttribute("inert","");
   await expect(page.locator("#alertSummary")).toHaveText("В приложении и Telegram");
   await page.uncheck("#telegramAlert");
   await expect(page.locator("#activityPanel")).not.toHaveAttribute("inert","");
@@ -1003,4 +1024,166 @@ test("bathroom habits are optional, shared by both rooms and independent of the 
   await pressBack(page);
   await expect(page.locator("#directory")).toBeVisible();
   expect([...errors,...otherErrors]).toEqual([]);
+});
+
+test("Moscow sky changes with time even after a manual theme switch",async({page})=>{
+  const errors=await start(page);
+  async function time(date){
+    await page.clock.setFixedTime(new Date(date+"+03:00"));
+    await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+  }
+  await time("2026-12-14T12:30:00");
+  const hero=page.locator(".hero"),sun=page.locator(".sun"),moon=page.locator(".moon");
+  await expect(hero).toHaveAttribute("data-sky","day");
+  await expect(sun).toBeVisible();
+  const noon=Number(await sun.getAttribute("cy"));
+  const shades=new Set();
+  let x=0;
+  for(const hm of ["09:05","09:45","10:30","11:30","12:30","13:30","14:30","15:15"]){
+    await time("2026-12-14T"+hm+":00");
+    const position=Number(await sun.getAttribute("cx"));
+    expect(position).toBeGreaterThan(x);
+    x=position;
+    if(hm==="09:05")expect(Number(await sun.getAttribute("cy"))).toBeGreaterThan(100);
+    shades.add(await hero.evaluate(el=>el.style.backgroundImage));
+  }
+  expect(shades.size).toBe(8);
+  const seam=await hero.evaluate(el=>{
+    const wing=el.querySelector('.diskWing').getBoundingClientRect();
+    const main=el.querySelector('.diskHouse').getBoundingClientRect();
+    return wing.left<main.left && wing.right>main.left;
+  });
+  expect(seam).toBe(true);
+  await time("2026-12-14T15:40:00");
+  await expect(hero).toHaveAttribute("data-sky","sunset");
+  expect(Number(await sun.getAttribute("cy"))).toBeGreaterThan(noon);
+  await time("2026-12-24T04:28:00");
+  await expect(moon).toBeVisible();
+  const full=await moon.locator("path").getAttribute("d");
+  const position=await moon.getAttribute("transform");
+  await page.click('[data-mode="light"]');
+  await expect(hero).toHaveAttribute("data-light","night");
+  await time("2026-12-14T23:00:00");
+  expect(await moon.getAttribute("transform")).not.toBe(position);
+  expect(await moon.locator("path").getAttribute("d")).not.toBe(full);
+  await time("2026-06-21T19:00:00");
+  await expect(sun).toBeVisible();
+  await page.click('[data-mode="auto"]');
+  await expect(page.locator("html")).toHaveAttribute("data-theme","dark");
+  expect(errors).toEqual([]);
+});
+
+test("a new block neighbor is loaded before acknowledgement and failed loads can retry",async({page,request},info)=>{
+  const offset=projectOffset(info), me={id:18100+offset,first_name:"Иван"}, num=208+offset;
+  await join(request,me,num,"C");
+  const errors=await start(page,me);
+  await page.click('[data-page="profile"]');
+  await join(request,{id:18110+offset,first_name:"Вика"},num,"C","b");
+  await page.evaluate(()=>document.dispatchEvent(new Event("visibilitychange")));
+  await page.click("#activityPanel summary");
+  await expect(page.locator("#activityCount")).toHaveText("1");
+  await page.route("**/api/state",r=>r.fulfill({status:503,json:{error:"Повтори позднее"}}),{times:1});
+  await page.click("#events .notice button:first-child");
+  await expect(page.locator("#activityCount")).toHaveText("1");
+  await page.click("#activityError button");
+  await expect(page.locator("#list")).toContainText("Вика");
+  await expect(page.locator("#activityCount")).toBeEmpty();
+  expect(errors).toEqual([]);
+});
+
+test("small phone shows the first neighbor and keeps the private birthday choices",async({page,request},info)=>{
+  const offset=projectOffset(info), me={id:18200+offset,first_name:"Юля",username:"test_julia"}, num=214+offset;
+  await join(request,me,num,"C");
+  await join(request,{id:18210+offset,first_name:"Коля"},num,"C");
+  await page.setViewportSize({width:320,height:568});
+  const errors=await start(page,me);
+  await page.locator("#list .person").first().waitFor();
+  expect(await page.evaluate(()=>document.querySelector("#list .person").getBoundingClientRect().bottom<=document.querySelector("#pages").getBoundingClientRect().top)).toBe(true);
+  await page.click("#openMarket");
+  await expect(page.locator("#draftNote")).toBeHidden();
+  await page.click("#marketBack");
+  await page.click('[data-page="profile"]');
+  await page.click("#birthdayPanel summary");
+  await page.fill("#birthdayDate","2812");
+  await expect(page.locator("#birthdayDate")).toHaveValue("28.12");
+  await expect(page.locator("#birthdayRoom")).not.toBeChecked();
+  await page.check("#birthdayTag");
+  await page.click("#birthdayForm .primary");
+  await expect(page.locator("#birthdayCurrent")).toHaveText("28.12");
+  await page.reload();
+  await page.click('[data-page="profile"]');
+  await page.click("#birthdayPanel summary");
+  await expect(page.locator("#birthdayPreview")).toContainText("@test_julia");
+  await expect(page.locator("#birthdayRoom")).not.toBeChecked();
+  await expectFits(page);
+  expect(errors).toEqual([]);
+});
+
+test("a known address needs confirmation and a copied address selects the building",async({page,request},info)=>{
+  const offset=projectOffset(info), me={id:18300+offset,first_name:"Варя"}, num=410+offset;
+  await join(request,{id:18310+offset,first_name:"Лев"},num,"D");
+  const errors=await start(page,me);
+  await expect(page.locator("#wings input:checked")).toHaveCount(0);
+  await page.fill("#num","D · "+num+"a");
+  await page.check("#privacyConsent");
+  await page.click("#submit");
+  await expect(page.locator("#confirmAddress")).toContainText("D · "+num+"a");
+  await expect(page.locator("#capacity")).toBeHidden();
+  await page.click("#submit");
+  await expect(page.locator("#joined")).toBeVisible();
+  await page.click('[data-page="explore"]');
+  await page.click("#toggleRoomSearch");
+  await page.fill("#roomQuery","A · 305а");
+  await expect(page.locator("#roomList")).toContainText("305a");
+  await expect(page.locator("#browseWing button").first()).toHaveAttribute("aria-pressed","true");
+  expect(errors).toEqual([]);
+});
+
+test("campus weather follows local daylight, expires offline and works with Telegram Back", async ({page})=>{
+  const winter=Date.parse("2026-12-14T16:30:00+03:00");
+  await page.clock.setFixedTime(new Date(winter));
+  await page.setViewportSize({width:320,height:568});
+  let code=71, now=winter;
+  const errors=await start(page,{id:18900,first_name:"Лена"});
+  await page.route("**/weather",route=>code===null?route.abort():route.fulfill({
+    json:{time:now/1000,temperature:code===71?-3.8:18,code,clouds:code===0?0:96}
+  }));
+  await page.reload();
+  const hero=page.locator(".hero"), button=page.locator("#weatherButton");
+  await expect(hero).toHaveAttribute("data-weather","snow");
+  await expect(hero).toHaveAttribute("data-light","night");
+  await expect(button).toHaveText("−4°");
+  await expect(page.locator(".snowRoof")).toBeVisible();
+  await expect(page.locator(".skyPrecip svg").first()).toHaveCSS("animation-name","none");
+  await button.click();
+  await expect(page.locator("#weatherSummary")).toHaveText("−4°C · Снег");
+  await expect(page.locator("#sunriseTime")).toHaveText("08:53");
+  await expect(page.locator("#sunsetTime")).toHaveText("15:56");
+  await pressBack(page);
+  await expect(page.locator("#weatherDetails")).toBeHidden();
+  async function change(t,next){
+    now=t;code=next;
+    await page.clock.setFixedTime(new Date(now));
+    await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  }
+  await change(winter+46*60000,null);
+  await expect(button).toBeHidden();
+  await expect(page.locator(".skyPrecip svg")).toHaveCount(0);
+  await expect(page.locator(".moon")).toBeVisible();
+  const june=Date.parse("2027-06-21T19:00:00+03:00");
+  await change(june,63);
+  await expect(hero).toHaveAttribute("data-light","day");
+  await expect(hero).toHaveAttribute("data-weather","rain");
+  await expect(page.locator(".snowRoof")).toBeHidden();
+  await button.click();
+  await expect(page.locator("#sunriseTime")).toHaveText("03:44");
+  await expect(page.locator("#sunsetTime")).toHaveText("21:19");
+  await page.locator("#weatherDetails button").click();
+  for(const [next,kind] of [[45,"fog"],[95,"storm"],[3,"overcast"],[0,"clear"]]){
+    await change(now+16*60000,next);
+    await expect(hero).toHaveAttribute("data-weather",kind);
+  }
+  await expect(page.locator(".sun")).toBeVisible();
+  await expectFits(page);
+  expect(errors).toEqual([]);
 });

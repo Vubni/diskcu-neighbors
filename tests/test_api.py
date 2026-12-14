@@ -238,14 +238,14 @@ class ApiTest(unittest.TestCase):
         self.assertCountEqual([person["id"] for person in people], residents)
         self.assertEqual(self.post("lookup", ROOM)["capacity"], 3)
 
-    def test_resize_updates_linked_floors_but_not_floor_two(self):
+    def test_resize_only_changes_own_room(self):
         self.join(1, capacity=3)
         self.join(2, {**ROOM, "num": 405})
         self.join(3, {**ROOM, "num": 205}, 2)
         self.post("resize", {**ROOM, "capacity": 4}, user_id=2, expected=403)
         self.assertEqual(self.post("resize", {**ROOM, "capacity": 4})["me"]["capacity"], 4)
-        self.assertEqual(self.post("lookup", {**ROOM, "num": 405})["capacity"], 4)
-        self.assertEqual(self.post("lookup", {**ROOM, "num": 505})["capacity"], 4)
+        self.assertEqual(self.post("lookup", {**ROOM, "num": 405})["capacity"], 3)
+        self.assertIsNone(self.post("lookup", {**ROOM, "num": 505})["capacity"])
         self.assertEqual(self.post("lookup", {**ROOM, "num": 205})["capacity"], 2)
 
     def test_admin_resolves_current_conflicts_and_rejects_stale_requests(self):
@@ -325,7 +325,7 @@ class ApiTest(unittest.TestCase):
     def test_activity_scope_muting_and_stale_ack(self):
         self.join(1,capacity=3)
         token=self.join(2)["activity"]
-        self.assertEqual(token,{})
+        self.assertEqual(token,{"telegram":dict(enabled=False,unread=None)})
         first=self.post("state")["activity"]["neighbor"]["unread"]
         self.join(3,dict(ROOM,side="b"),capacity=3)
         newer=self.post("activity",{"kind":"neighbor","read":first})["neighbor"]["unread"]
@@ -340,7 +340,7 @@ class ApiTest(unittest.TestCase):
         self.assertNotIn("agreement",self.post("state",user_id=3)["activity"])
         self.assertIsNone(self.join(1,dict(ROOM,num=306),capacity=3)["activity"]["agreement"]["unread"])
         self.post("remove-profile")
-        self.assertEqual(self.join(1)["activity"],{})
+        self.assertEqual(self.join(1)["activity"],{"telegram":dict(enabled=False,unread=None)})
 
     @patch.object(server,"MARKET_APPROVED",False)
     def test_market_locked_even_with_confirmation(self):
@@ -396,3 +396,95 @@ class ApiTest(unittest.TestCase):
             db.execute("UPDATE people SET name='Иван Карпов',username='Karpov123' WHERE id=1")
         for query in ("  Карпов   ИВАН ","https://t.me/Karpov123/","t.me/karpov123","Иван  Карпов"):
             self.assertEqual([p["id"] for p in self.post("find-people",{"query":query})["people"]],[1])
+
+    def test_planned_boundaries_and_same_room_change(self):
+        for wing,num in (("D",521),("B",321),("A",221)):
+            for route in ("lookup","join"):
+                self.post(route,dict(wing=wing,num=num,side="a",consent=server.POLICY_VERSION,capacity=2),expected=400)
+        self.assertIsNone(self.post("state")["me"])
+        self.assertEqual(self.join(1,dict(ROOM,wing="E"),2)["me"]["wing"],"E")
+
+    @patch.object(server,"REQUIRE_ROOM_APPROVAL",True)
+    def test_approval_is_admin_only_one_time_and_bound_to_room(self):
+        self.join(ADMIN,dict(ROOM,num=205),2)
+        permission = dict(ROOM,id=1)
+        registration = dict(ROOM,capacity=3,consent=server.POLICY_VERSION)
+        self.post("join",registration,expected=403)
+        self.post("approve-room",permission,user_id=ADMIN)
+        self.post("join",dict(registration,side="b"),expected=403)
+        self.assertEqual(self.join(1,capacity=3)["me"]["num"],305)
+        self.post("approve-room",permission,expected=403)
+        self.post("join",dict(registration,num=405),expected=403)
+        self.assertEqual(self.post("state")["me"]["num"],305)
+        with closing(server.connect()) as db:
+            self.assertFalse(db.execute("SELECT 1 FROM room_approvals").fetchone())
+        self.post("approve-room",dict(permission,num=405),user_id=ADMIN)
+        self.post("approve-room",dict(permission,num=405,revoke=True),user_id=ADMIN)
+        self.post("lookup",dict(ROOM,num=405),expected=403)
+
+    def test_birthday_move_stops_sharing_new_address(self):
+        self.join(1,capacity=3)
+        self.post("birthday",dict(birthday="10.02",shareRoom=True,shareTag=False,address=["A",305,"a"]))
+        self.assertTrue(self.post("state")["shareRoom"])
+        self.join(1,dict(ROOM,num=405))
+        self.assertFalse(self.post("state")["shareRoom"])
+        self.post("birthday",dict(birthday="10.02",shareRoom=True,address=["A",305,"a"]),expected=409)
+        self.assertFalse(self.post("state")["shareRoom"])
+
+    def test_can_withdraw_and_confirm_current_agreement(self):
+        self.join(1,capacity=3)
+        self.join(2)
+        params=dict(topic=0,scope="room",address=["A",305,"a"],format=2)
+        def act(user,action,**kw):
+            return self.post("agreements",dict(params,action=action,**kw),user_id=user)["items"]["0"]
+        rev=act(1,"propose",text="Тишина")["revision"]
+        self.assertEqual(act(2,"confirm",revision=rev)["count"],2)
+        withdrawn=act(2,"withdraw",revision=rev)
+        self.assertEqual(withdrawn["count"],1)
+        self.assertFalse(withdrawn["mine"])
+        self.assertEqual(self.post("activity")["agreement"]["event"],"withdraw")
+        self.assertEqual(act(2,"confirm",revision=withdrawn["revision"])["count"],2)
+
+    @patch.dict(server.os.environ, CAMPUS_WEATHER="1")
+    @patch.object(server, "urlopen")
+    def test_weather_shared_cache_stale_limit_and_provider_failure(self, fetch):
+        now = int(time.time())
+        data = {"current":dict(time=now, temperature_2m=-3.8, weather_code=71, cloud_cover=100)}
+        fetch.return_value.__enter__.return_value.read.return_value = json.dumps(data).encode()
+        with patch.object(server, "campus_weather", server.CampusWeather()), patch.object(server.time,"time",return_value=now) as clock:
+            expected = dict(time=now,temperature=-3.8,code=71,clouds=100)
+            for _ in range(2):
+                status, _, body = self.request("/weather",headers={"Authorization":"tma fixture"})
+                self.assertEqual((status,json.loads(body)),(200,expected))
+            fetch.assert_called_once_with(server.WEATHER_URL,timeout=3)
+            fetch.side_effect=TimeoutError()
+            clock.return_value=now+901
+            self.assertEqual(json.loads(self.request("/weather")[2]),expected)
+            clock.return_value=now+950
+            self.assertEqual(json.loads(self.request("/weather")[2]),expected)
+            self.assertEqual(fetch.call_count,2)
+            clock.return_value=now+2700
+            self.assertEqual(json.loads(self.request("/weather")[2]),{})
+
+    @patch.object(server,"urlopen")
+    def test_weather_can_be_disabled_and_ignores_invalid_data(self, fetch):
+        with patch.dict(server.os.environ,CAMPUS_WEATHER="0"):
+            self.assertEqual(json.loads(self.request("/weather")[2]),{})
+            fetch.assert_not_called()
+        now=int(time.time())
+        with patch.dict(server.os.environ,CAMPUS_WEATHER="1"):
+            for invalid in [dict(time=now-3000),dict(cloud_cover=110),dict(weather_code="71"),dict(temperature_2m=None)]:
+                data=dict(time=now,temperature_2m=0,weather_code=71,cloud_cover=50)
+                data.update(invalid)
+                fetch.return_value.__enter__.return_value.read.return_value=json.dumps({"current":data}).encode()
+                self.assertEqual(server.CampusWeather().current(),{})
+
+    def test_cover_files_and_rules(self):
+        body=self.request("/")[2]
+        urls=re.findall(rb'url\("(/disk-[a-z]+\.[0-9a-f]{12}\.webp)"\)',body)
+        self.assertEqual(len(urls),2)
+        for url in urls:
+            code,headers,data=self.request(url.decode())
+            self.assertEqual((code,headers["Content-Type"],data[8:12]),(200,"image/webp",b"WEBP"))
+            self.assertIn("immutable",headers["Cache-Control"])
+        self.assertIn("Правила и помощь",self.request("/rules")[2].decode())

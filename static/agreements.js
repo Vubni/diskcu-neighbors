@@ -3,7 +3,7 @@ const icons={home:'M3 11 12 3l9 8v10h-7v-7h-4v7H3z',light:'m8 3-4 11h16L16 3z M1
 const svg=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>';
 const themes=[
   ['Тишина и свет','light','Что делаем с общим светом и звуком, пока кто-то отдыхает?','#764a39','#f4e3d4',[
-    ['Когда переходим на тихий режим?','22:00','22:30','23:00','00:00','Когда кто-то ложится','Договариваемся на месте'],
+    ['Когда приглушаем свет и звук?','22:00','22:30','23:00','00:00','Когда кто-то ложится','Договариваемся на месте'],
     ['Какой свет оставляем?','Настольная лампа','Свет в прихожей','Без света','Спрашиваем у соседа'],
     ['Что со звуком?','В наушниках','Выключаем звук','Уточняем на месте']
   ],([time,light,sound],scope)=>{
@@ -13,13 +13,13 @@ const themes=[
     return start+' '+lamps[light]+' '+['Видео и музыку слушаем в наушниках.','На телефоне и ноутбуке выключаем звук.','Громкость согласуем на месте.'][sound];
   }],
   ['Гости в комнате','guests','Как поступаем, когда хочется позвать друзей?','#823e47','#f5e1e1',[
-    ['Перед визитом','Спрашиваем всех','Предупреждаем','Встречаемся вне комнаты','Решаем при встрече'],
+    ['Перед визитом','Спрашиваем в чате','Спрашиваем лично','Встречаемся вне комнаты','Созваниваемся заранее'],
     ['Когда пишем?','За час','С утра','Накануне','Как только узнаем']
   ],([rule,time],scope)=>{
     const group=scope==='room'?'комнаты':'блока';
-    return ['Встречаемся с гостями за пределами '+group+'.','Каждый визит обсуждаем лично с соседями.'][rule-2]||
+    return ['Встречаемся с гостями за пределами '+group+'.','До визита созваниваемся и получаем согласие всех соседей по комнате.'][rule-2]||
       ['За час до визита','Утром в день визита','Накануне','Как только узнаём о визите,'][time]+' '+
-      ['спрашиваем в чате '+group+', всем ли удобно принять гостей.','предупреждаем соседей в чате '+group+'.'][rule];
+      ['спрашиваем согласия всех соседей в чате '+group+'.','лично спрашиваем согласия всех соседей по комнате.'][rule];
   }],
   ['Личные вещи','things','Что можно взять и когда вернуть?','#685279','#ece4f0',[
     ['Что можно взять?','Только зарядку','Только посуду','Сначала спрашиваем','Пользуемся только своим'],
@@ -65,8 +65,29 @@ const esc=x=>String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const panel=$('agreements');
 let scope, address, model, topic, draft, view, request=0, fromBath=false;
 const textLimit=500;
+const drafts=new Map();
+const draftKey=()=>JSON.stringify([address,scope,topic,model.items[topic]?.revision]);
+function keepDraft(){
+  if(view!=='edit' || !draft || !model)return;
+  drafts.set(draftKey(),draft);
+}
+function clearDrafts(){drafts.clear();draft=null;}
+function campusRule(id){
+  const text=id===0?'С 23:00 до 08:00 верхний свет, музыка и телевизор — только с согласия соседей по комнате.':
+    id===1?'До визита нужны согласие соседей по комнате и заявка. На входе — регистрация и пропуск. Гости могут быть с тобой с 08:00 до 23:00.':'';
+  return text?'<p class="agHint campusRule">'+text+' <a href="/rules#visits" target="_blank" rel="noopener">Правила</a></p>':'';
+}
 const icon=id=>'<span class="agIcon" style="--wash:'+themes[id][4]+';--tone:'+themes[id][3]+'">'+svg(themes[id][1])+'</span>';
-const sentence=(id,answer)=>typeof answer==='string'?answer:themes[id][6](answer,scope);
+const sentence=(id,answer)=>{
+  if(typeof answer==='string')return answer;
+  if(id!==1)return themes[id][6](answer,scope);
+  // Older agreements stored guest choices as indices. Preserve the wording people voted on.
+  const [rule,time]=answer, group=scope==='room'?'комнаты':'блока';
+  return ['Встречаемся с гостями за пределами '+group+'.','Каждый визит обсуждаем лично с соседями.'][rule-2]||
+    ['За час до визита','Утром в день визита','Накануне','Как только узнаём о визите,'][time]+' '+
+    ['спрашиваем в чате '+group+', всем ли удобно принять гостей.','предупреждаем соседей в чате '+group+'.'][rule];
+};
+const draftSentence=()=>themes[topic][6](draft.choices,scope);
 const label=()=>address[0]+' · '+address[1]+(scope==='room'&&!state.me.single?address[2]:'');
 const scopeLabel=()=> (scope==='room'?'Комната ':'Блок ')+label();
 const topicTitle=id=>id===1&&scope==='block'?'Гости в блоке':themes[id][0];
@@ -111,7 +132,7 @@ function overview(){
 function startEdit(){
   const answer=model.items[topic]?.a;
   const custom=typeof answer==='string';
-  draft={custom,text:custom?answer:'',choices:Array.isArray(answer)?answer.slice():themes[topic][5].map(()=>0)};
+  draft=drafts.get(draftKey())||{custom,text:custom?answer:'',choices:Array.isArray(answer)?answer.slice():themes[topic][5].map(()=>0)};
   view='edit';
 }
 function optionText(id,j,k,text){
@@ -121,6 +142,7 @@ function optionText(id,j,k,text){
 function item(){
   const t=themes[topic], row=model.items[topic];
   let html='<div class="agTitle">'+icon(topic)+'<small>'+scopeLabel()+'</small><h2>'+topicTitle(topic)+'</h2><p>'+t[2]+'</p></div>';
+  html+=campusRule(topic);
   if(topic===4 && !state.tester && !fromBath && typeof bathroom!=='undefined'){
     html+=action('Кто когда ходит в ванную','bathroom');
   }
@@ -135,7 +157,7 @@ function item(){
     }else{
       html+=t[5].map((q,j)=>'<fieldset '+(j>0 && hiddenDetail(topic,draft.choices[0])?'hidden':'')+'><legend>'+q[0]+'</legend>'+q.slice(1).map((text,k)=>
         '<button class="agOption" data-q="'+j+'" data-k="'+k+'" aria-pressed="'+(draft.choices[j]===k)+'">'+optionText(topic,j,k,text)+'</button>').join('')+'</fieldset>').join('');
-      html+='<div class="agQuote"><small>Так будет записано</small><p data-preview>'+esc(sentence(topic,draft.choices))+'</p></div>';
+      html+='<div class="agQuote"><small>Так будет записано</small><p data-preview>'+esc(draftSentence())+'</p></div>';
     }
     if(model.total<2)html+='<p class="agHint">Предложить пункт можно, когда зарегистрируется ещё один сосед.</p>';
     html+=action(state.tester?'Сохранить для теста':row?'Предложить изменения':'Предложить соседям','save',true,model.total<2||(draft.custom&&!draft.text.trim()));
@@ -147,6 +169,7 @@ function item(){
     else if(!done(row))html+=row.mine?'<p class="agHint">Твой ответ учтён. Ждём остальных соседей.</p>':action('Мне подходит','confirm',true);
     if(!fromBath && done(row) && state.agreementProgress[scope].done===model.topics.length)
       html+=action('Посмотреть итог','back',true);
+    if(row.mine && !row.test && model.total>=2)html+=action('Отозвать мой ответ','withdraw');
     html+=action('Предложить другой вариант','edit');
   }
   return html+'<p class="agError" role="alert" data-ag-error></p><p class="agHint">'+(state.tester?'Твои тестовые изменения видны только тебе. ':
@@ -172,6 +195,7 @@ async function load(data={},next='home'){
     const result=await api('agreements',{...data,scope,address,format:2});
     const me=state.me;
     if(sequence!==request || !me || me.wing!==address[0] || me.num!==address[1] || me.side!==address[2])return;
+    if(data.action==='propose')drafts.delete(draftKey());
     model=result;
     state.agreementCount??={};
     state.agreementCount[scope]=Object.keys(result.items).length;
@@ -226,16 +250,21 @@ panel.onclick=e=>{
     draft.choices[+b.dataset.q]=+b.dataset.k;
     for(const choice of b.parentNode.querySelectorAll('button'))choice.setAttribute('aria-pressed',String(choice===b));
     for(const field of [...panel.querySelectorAll('fieldset')].slice(1))field.hidden=hiddenDetail(topic,draft.choices[0]);
-    panel.querySelector('[data-preview]').textContent=sentence(topic,draft.choices);return;
+    panel.querySelector('[data-preview]').textContent=draftSentence();return;
   }else{
     const act=b.dataset.action, row=model?.items[topic];
+    if(act==='back'||act==='bathroom')keepDraft();
     if(act==='bathroom'||(fromBath && act==='back'))return bathroom.open();
     if(act==='exit'||(act==='back'&&view==='home')){showPage('directory');return;}
     if(act==='back'||act==='reload'){load({},fromBath?'bathRule':'home');return;}
     if(act==='edit')startEdit();
     if(act==='save'){
-      const answer=draft.custom?{text:draft.text}:{choices:draft.choices};
+      const answer=draft.custom?{text:draft.text}:topic===1?{text:draftSentence()}:{choices:draft.choices};
       return load({action:'propose',topic,...answer,revision:row?.revision??null},'detail');
+    }
+    if(act==='withdraw'){
+      if(window.confirm('Отозвать ответ? Пункт вернётся на обсуждение.'))return load({action:'withdraw',topic,revision:row.revision},'detail');
+      return;
     }
     if(act==='confirm')return load({action:'confirm',topic,revision:row.revision},'detail');
   }
@@ -250,5 +279,5 @@ panel.oninput=e=>{
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden && activePage==='agreements' && view!=='edit' && !panel.inert)load({},view);
 });
-return {open, bathText:(value,area)=>typeof value==='string'?value:themes[4][6](value,area)};
+return {open, keepDraft, clearDrafts, bathText:(value,area)=>typeof value==='string'?value:themes[4][6](value,area)};
 })();

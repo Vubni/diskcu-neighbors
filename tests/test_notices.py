@@ -81,6 +81,7 @@ class NoticeTest(unittest.TestCase):
     @patch.object(bot,"call")
     def test_block_and_room_separate_final_events(self, send):
         self.join(3,"b")
+        self.api(3,kind="telegram",enabled=True)
         for topic in range(4):
             self.finish(topic)
         self.assertNotIn("agreement",self.api(3))
@@ -114,10 +115,11 @@ class NoticeTest(unittest.TestCase):
     @patch.object(bot,"call")
     def test_launch_preview_once_and_muting(self,send):
         self.join(3,"b")
+        self.api(3,kind="telegram",enabled=True)
         self.join(4,num=306)
         self.api(1,kind="telegram",enabled=False)
         self.assertEqual(bot.launch_agreements(self.db),2)
-        self.assertEqual(self.api(3),{})
+        self.assertEqual(self.api(3),{"telegram":dict(enabled=True,unread=None)})
         self.assertEqual(bot.launch_agreements(self.db,enqueue=True),2)
         self.assertEqual(bot.launch_agreements(self.db,enqueue=True),0)
         self.assertEqual(self.api(3)["block"]["event"],"launch")
