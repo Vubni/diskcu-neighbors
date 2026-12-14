@@ -203,10 +203,23 @@
 <section id="profile" class="page" hidden><h2>Мой профиль</h2>
 <div id="joined" hidden><strong role="status">Комната сохранена</strong><button class="link" id="seeNeighbors">К соседям</button></div>
 <div class="identity"><span id="portrait" class="avatar"></span><div><strong id="myName"></strong><small id="myHandle"></small></div></div>
+<div class="profileGroup">
 <div class="facts"><div><small>Корпус</small><strong id="myWing"></strong></div><div><small>Этаж</small><strong id="myFloor"></strong></div><div><small>Комната</small><strong id="myRoom"></strong></div></div>
-<div class="sectionHead"><span id="occupancy" aria-live="polite"></span><button class="link" id="edit">Сменить комнату</button></div>
+<button class="profileRow" id="edit" type="button" hidden>
+  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 21h18M6 21V4h12v17M6 4l8-2v19M11 12h.2"/></svg>
+  Сменить комнату
+</button>
+<div class="profileCapacity">
+  <button class="profileRow" data-resize id="profileResize" type="button" aria-describedby="occupancy" hidden>
+    <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6v14m18 0v-6a4 4 0 0 0-4-4h-5v6M3 16h18"/><circle cx="7.5" cy="11.5" r="2.5"/></svg>
+    Изменить вместимость
+  </button>
+  <span id="occupancy" aria-live="polite"></span>
+</div>
+</div>
+<div class="profileGroup">
 <details id="activityPanel" hidden>
-<summary><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 10a7 7 0 0 1 14 0q0 5 2 7H3q2-2 2-7M10 20q2 3 4 0"/></svg>Уведомления<span id="activityCount"></span></summary>
+<summary class="profileRow"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 10a7 7 0 0 1 14 0q0 5 2 7H3q2-2 2-7M10 20q2 3 4 0"/></svg><span>Уведомления<small id="alertSummary"></small></span><span id="activityCount"></span></summary>
 <div id="events" aria-live="polite"></div>
 <p class="hint" id="noActivity">Новых уведомлений нет</p>
 <label>Состав блока<input type="checkbox" id="neighborAlert" role="switch"></label>
@@ -215,7 +228,7 @@
 <p class="hint" id="telegramHint">Бот пришлёт выбранные уведомления в личные сообщения. С 22 до 9 по Москве — без звука.</p>
 <p id="activityError" role="alert"></p></details>
 <details id="birthdayPanel" hidden>
-<summary><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20v-9h18v9zM2 20h20M6 11V8m6 3V8m6 3V8M6 5V3m6 2V3m6 2V3M3 15q2.25-2 4.5 0t4.5 0 4.5 0 4.5 0"/></svg>День рождения <span id="birthdayCurrent"></span></summary>
+<summary class="profileRow"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 20v-9h18v9zM2 20h20M6 11V8m6 3V8m6 3V8M6 5V3m6 2V3m6 2V3M3 15q2.25-2 4.5 0t4.5 0 4.5 0 4.5 0"/></svg><span>День рождения<small id="birthdaySummary"></small></span><span id="birthdayCurrent"></span></summary>
 <p class="hint">Сохраняя дату, ты разрешаешь боту каждый год в 00:00 по Москве публиковать твоё имя, комнату и @username (если есть) в поздравлении в теме «Флудилка» в группе «ЦУ в Диске». Соседи в каталоге дату не увидят. Для 29 февраля в обычный год поздравим 28-го.</p>
 <form id="birthdayForm">
 <label>День и месяц <input id="birthdayDate" placeholder="ДД.ММ" maxlength="5" required autocomplete="off"></label>
@@ -223,9 +236,17 @@
 <button class="link" type="button" id="birthdayDelete" hidden>Удалить дату и отключить поздравления</button>
 <p id="birthdayStatus" role="status"></p>
 </form></details>
-<button class="capacityButton" data-resize id="profileResize" type="button" hidden>Изменить вместимость <span class="chevron" aria-hidden="true"></span></button>
-<a class="link" href="/privacy" target="_blank" rel="noopener">Как используются мои данные</a>
-<button class="link" type="button" hidden id="removeProfile">Удалить профиль и отозвать согласие</button>
+</div>
+<div class="profileGroup">
+<a class="profileRow" href="/privacy" target="_blank" rel="noopener">
+  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2c3 2 6 3.5 9 4v5c0 5-4 9-9 11-5-2-9-6-9-11V6c3-.5 6-2 9-4Z"/><path d="m8 12 3 3 5-6"/></svg>
+  Как используются мои данные
+</a>
+<button class="profileRow" type="button" hidden id="removeProfile">
+  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6h18m-13 0 1-3h6l1 3M5 6l1 14q0 1 1 1h10q1 0 1-1l1-14m-9 4v7m4-7v7"/></svg>
+  <span>Удалить профиль<small>Согласие будет отозвано</small></span>
+</button>
+</div>
 </section>
 <section id="explore" class="page" hidden><div class="roomsTitle"><h2>Комнаты</h2>
 <button type="button" class="link" id="toggleRoomSearch" aria-controls="roomSearch" aria-expanded="false"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><span>Поиск</span></button></div>
@@ -238,14 +259,8 @@
 </div><p id="occupancyNote" class="hint" hidden>Жильцы / места<span id="estimateNote"> · «+» — минимум, считаем от двух мест на комнату</span></p>
 <label id="roomFilter" hidden><input type="checkbox" id="occupiedOnly">Только комнаты с жильцами</label>
 <div id="roomList"></div></div></section>
-<section id="map" class="page" hidden>
+<section id="map" class="page" aria-label="Карта этажа" hidden>
 <button id="backToRoom" type="button" class="link" hidden></button>
-<div class="mapHeading"><div class="mapTitle"><h2>Карта этажа</h2>
-<button class="mapOwnRoom" id="mapOwnRoom" type="button" hidden><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg>Моя комната</button></div><div class="mapSegment mapBuildings" role="group" aria-label="Корпус">
-  <button type="button" data-building="A" aria-label="Корпус A"><span class="mapBuildingPrefix">Корпус </span>A</button>
-  <button type="button" data-building="B" aria-label="Корпус B"><span class="mapBuildingPrefix">Корпус </span>B</button>
-  <button type="button" data-building="D" aria-label="Корпус D"><span class="mapBuildingPrefix">Корпус </span>D</button>
-</div></div>
 <form id="mapSearch" role="search">
   <label for="mapQuery" class="mapScreenReader">Номер комнаты или блока</label>
   <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.8"/><path d="m16 16 5 5"/></svg>
@@ -253,6 +268,11 @@
   <button class="mapFind" type="submit">Найти</button>
 </form>
 <p id="mapSearchError" role="status" hidden></p>
+<div class="mapSegment mapBuildings" role="group" aria-label="Корпус">
+  <button type="button" data-building="A" aria-label="Корпус A"><span class="mapBuildingPrefix">Корпус </span>A</button>
+  <button type="button" data-building="B" aria-label="Корпус B"><span class="mapBuildingPrefix">Корпус </span>B</button>
+  <button type="button" data-building="D" aria-label="Корпус D"><span class="mapBuildingPrefix">Корпус </span>D</button>
+</div>
 <div class="mapControls">
   <div class="mapSegment mapFloors" role="group" aria-label="Этаж">
     <span aria-hidden="true">Этаж</span><button data-floor="-1" aria-label="−1 этаж, подвал" hidden>−1</button>
@@ -271,6 +291,7 @@
 <div class="mapNotice"><p id="mapStatus" role="status"></p><button class="link" id="retryMap" hidden>Повторить загрузку</button></div>
 <div id="mapStage"></div>
 <section id="mapBlockSheet" aria-label="Выбранный блок" hidden></section>
+<button class="mapOwnRoom" id="mapOwnRoom" type="button" hidden><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 1v4m0 14v4M1 12h4m14 0h4"/></svg>Моя комната<span id="mapOwnAddress"></span></button>
 </section>
 <dialog id="mapDialog" aria-label="Сведения о комнате"><div id="mapDialogBody"></div>
 <form method="dialog"><button class="link">Закрыть</button></form></dialog>

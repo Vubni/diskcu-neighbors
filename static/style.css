@@ -51,7 +51,7 @@ h1,h2,h3 {text-wrap:balance; line-height:1.09}
 h2 {font-size:clamp(26px,7vw,34px); font-weight:690; letter-spacing:-.04em; margin-bottom:18px}
 h3 {font-size:18px; letter-spacing:-.02em; margin:16px 0 10px}
 .page {padding-top:6px}
-header,.themeRail,.primary,.identity,.sectionHead,.person,.roomCard,.choices,.tabs,.chips,.blockHeading,.avatarStack {display:flex; align-items:center}
+header,.themeRail,.primary,.identity,.person,.roomCard,.choices,.tabs,.chips,.blockHeading,.avatarStack {display:flex; align-items:center}
 header {gap:8px; margin-bottom:20px; min-height:44px}
 .logo {width:33px; height:35px; flex:none}
 header strong {font-size:26px; letter-spacing:-.04em; font-weight:800; line-height:1}
@@ -186,16 +186,43 @@ input[type=checkbox] {width:21px;height:21px;margin:0;accent-color:var(--action)
 .identity .avatar {height:68px; width:68px; font-size:25px; background:#ff7955; color:#281912}
 .identity strong {font-weight:730; font-size:23px; letter-spacing:-.03em}
 .identity small {font-size:15px}
-.facts {grid-template-columns:repeat(3,minmax(0,1fr)); margin-bottom:4px}
-.sectionHead {justify-content:space-between; gap:8px; font-size:14px; font-weight:600; padding:3px}
-#profile>.link {display:block; text-align:left; margin-top:16px; color:var(--muted)}
-#profile #removeProfile {color:var(--action); margin-top:0}
-#birthdayPanel {background:var(--field); border-radius:16px; margin:14px 0 8px; padding:0 16px}
-#birthdayPanel summary {display:flex; align-items:center; gap:10px; min-height:54px; list-style:none; font-weight:610; font-size:15px}
-#birthdayPanel summary::-webkit-details-marker {display:none}
-#birthdayCurrent {margin-left:auto; color:var(--muted)}
-#birthdayPanel summary::after {content:""; width:7px; height:7px; border-right:1.7px solid; border-bottom:1.7px solid; transform:rotate(45deg); margin-right:3px}
-#birthdayPanel[open] summary::after {transform:rotate(225deg)}
+.profileGroup {background:var(--field); border-radius:19px; margin-bottom:14px; padding:0 16px}
+.profileGroup:has(>details[hidden]+details[hidden]) {display:none}
+.facts {grid-template-columns:repeat(3,minmax(0,1fr)); margin:0 -16px}
+.profileGroup>button,.profileGroup>details+details,.profileCapacity {border-top:1px solid var(--soft)}
+.profileRow {
+  display:flex; align-items:center; gap:12px; width:100%; min-height:53px; padding:11px 0;
+  color:var(--ink); font-size:15px; font-weight:590; line-height:1.35;
+  text-decoration:none; text-align:left; list-style:none;
+}
+.profileRow::-webkit-details-marker {display:none}
+.profileRow svg {
+  flex:none; width:21px; height:21px; fill:none; stroke:currentColor; stroke-width:1.75;
+  stroke-linecap:round; stroke-linejoin:round;
+}
+.profileRow small {display:block; color:var(--muted); font-size:13px; font-weight:450; margin-top:2px}
+.profileRow::after {
+  content:""; flex:none; width:7px; height:7px; margin:0 4px 0 auto; color:var(--muted);
+  border:solid currentColor; border-width:0 1.7px 1.7px 0; transform:rotate(-45deg);
+}
+summary.profileRow::after {transform:rotate(45deg); margin:0 3px 4px 0}
+details[open]>.profileRow::after {transform:rotate(225deg); margin-bottom:-4px}
+#activityCount,#birthdayCurrent {margin-left:auto; color:var(--muted); font-variant-numeric:tabular-nums}
+#activityCount:empty,#birthdayCurrent:empty {width:0}
+#removeProfile {color:var(--action)}
+#activityPanel[open] {padding-bottom:10px}
+.profileCapacity {position:relative; display:flex; align-items:center}
+#profileResize {padding-right:86px}
+#profileResize::after {position:absolute; right:0}
+#occupancy {margin-left:auto; padding-block:12px; font-size:13px; font-weight:520; color:var(--muted)}
+#profileResize:not([hidden])+#occupancy {position:absolute; right:23px; pointer-events:none}
+@media(max-width:379px) {
+  .profileGroup {padding-inline:12px}
+  .facts {margin-inline:-12px}
+  .profileRow {font-size:14px; gap:9px}
+  #profileResize {padding-right:0; padding-bottom:30px}
+  #profileResize:not([hidden])+#occupancy {left:30px; right:auto; bottom:9px; padding:0}
+}
 #birthdayForm {padding:15px 0}
 #birthdayForm .primary {margin-top:12px; font-size:15px}
 dialog {color:var(--ink); background:var(--paper); width:min(420px,calc(100% - 32px)); padding:20px; border:0; border-radius:22px}
@@ -322,7 +349,6 @@ dialog::backdrop {background:#1011168a}
 .adminResident small {color:var(--muted);font-size:12px}
 .adminResident button {min-height:44px;margin:0}
 
-#profileResize {margin-top:8px; padding:14px 16px; min-height:54px; border:0; box-shadow:none; color:var(--ink); font-weight:610}
 .hasBottomNav::after {
   content:""; position:fixed; z-index:7; inset:auto 0 0; height:calc(78px + var(--bottom));
   background:var(--paper); box-shadow:0 -4px 12px var(--paper);
@@ -430,12 +456,11 @@ dialog::backdrop {background:#1011168a}
 #pages .unread {position:relative}
 #pages .unread::after {content:"";position:absolute;top:6px;right:24%;background:var(--signal);width:8px;height:8px;border-radius:50%}
 #pages .unread[aria-current]::after {background:#191716}
-#activityPanel,#handover {border-radius:16px;background:var(--field);padding:10px 15px}
-#activityPanel {margin-top:14px}
-:is(#handover,#activityPanel) summary {margin:-10px 0;display:flex;align-items:center;gap:10px;font-size:15px;font-weight:610;min-height:54px;list-style:none}
-:is(#handover,#activityPanel) summary::-webkit-details-marker {display:none}
-:is(#handover,#activityPanel) summary::after {content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.7px 1.7px 0;transform:rotate(45deg);margin-left:auto}
-:is(#handover,#activityPanel)[open] summary::after {transform:rotate(225deg)}
+#handover {border-radius:16px;background:var(--field);padding:10px 15px}
+#handover summary {margin:-10px 0;display:flex;align-items:center;gap:10px;font-size:15px;font-weight:610;min-height:54px;list-style:none}
+#handover summary::-webkit-details-marker {display:none}
+#handover summary::after {content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.7px 1.7px 0;transform:rotate(45deg);margin-left:auto}
+#handover[open] summary::after {transform:rotate(225deg)}
 #activityCount:not(:empty) {border-radius:99px;background:var(--tint);color:var(--tint-ink);padding:1px 7px}
 #activityPanel label,#handover label:has(input[type=checkbox]) {display:flex;align-items:center;min-height:48px;gap:7px;font-weight:520}
 #activityPanel label {font-size:15px;gap:12px;border-top:1px solid var(--soft)}
@@ -473,7 +498,7 @@ dialog::backdrop {background:#1011168a}
 #handoverSummary {display:block;color:var(--muted);font-weight:480;font-size:13px}
 #handover:not([open]) #handoverSummary:not(:empty) {padding:2px 0 7px}
 #handover[open] #handoverSummary {display:none}
-:is(#handover,#activityPanel)[open] summary {margin-bottom:0}
+#handover[open] summary {margin-bottom:0}
 #listing .descriptionLabel,.priceHeader,#photoUndo,#discardDialog form,#photoViewer>div {display:flex;align-items:center;justify-content:space-between;gap:8px}
 #descriptionCount {font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
 .priceHeader {min-height:44px;margin:-9px 0 -3px}

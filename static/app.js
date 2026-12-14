@@ -647,6 +647,7 @@ function showBirthday(){
   const value=state.birthday || '';
   $('birthdayPanel').hidden=demo || state.tester;
   $('birthdayCurrent').textContent=value;
+  $('birthdaySummary').textContent=value?'Поздравление в «Флудилке»':'Поздравления выключены';
   $('birthdayDate').value=value;
   $('birthdayDelete').hidden=!value;
   $('birthdayStatus').textContent=value && !state.shareRoom?'Сейчас в поздравлении будет только имя. Чтобы добавить комнату и тег, сохрани дату ещё раз.':'';
@@ -689,6 +690,9 @@ function renderActivity(){
     input.checked=state.activity?.[kind]?.enabled??true;
     input.onchange=()=>changeActivity({kind,enabled:input.checked});
   }
+  const alertsEnabled=$('neighborAlert').checked || $('agreementAlert').checked;
+  $('alertSummary').textContent=!alertsEnabled?'Выключены':
+    $('telegramAlert').checked?'В приложении и Telegram':'Только в приложении';
   const events=$('events');
   events.replaceChildren();
   const items=Object.entries(state.activity||{}).filter(([,item])=>item.unread)
