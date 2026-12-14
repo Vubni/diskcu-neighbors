@@ -103,7 +103,7 @@ class AgreementsTest(unittest.TestCase):
         self.assertEqual(self.call(1,"agreements",**room)["items"],{})
 
 
-    def test_tester_can_browse_and_save_private_rules_without_joining(self):
+    def test_tester_uses_empty_plans_and_private_rules_without_joining(self):
         room = dict(self.room, num=302)
         query = dict(scope="room", address=["A", 302, "a"])
         block = dict(query, scope="block")
@@ -118,9 +118,11 @@ class AgreementsTest(unittest.TestCase):
         state = self.call(42, "state", telegram_username="Preview_User")
         self.assertTrue(state["tester"])
         self.assertEqual([state["me"][key] for key in ("wing", "num", "side")], query["address"])
-        self.assertEqual([p["id"] for p in state["neighbors"]], [1, 2])
-        self.assertEqual(self.call(42, "browse", wing="A"), before)
-        self.assertEqual([p["id"] for p in self.call(42, "residents", **room)["people"]], [1, 2])
+        self.assertEqual(state["neighbors"], [])
+        plans = self.call(42, "browse", wing="A")["rooms"]
+        self.assertTrue(plans)
+        self.assertTrue(all(not r["preview"] and not r["occupied"] and r["capacity"] is None for r in plans))
+        self.assertEqual(self.call(42, "residents", **room)["people"], [])
         self.assertEqual(self.call(1, "browse", wing="A"), before)
         self.assertEqual([p["id"] for p in self.call(1, "state")["neighbors"]], [2])
         with patch.object(server, "ADMIN_TELEGRAM_ID", 1):
@@ -132,16 +134,15 @@ class AgreementsTest(unittest.TestCase):
                 self.call(42, route, **room)
             self.assertEqual(denied.exception.status, 403)
 
-        baseline = self.call(42, "agreements", **query)["items"][3]
-        self.assertEqual(baseline["a"], live["items"][3]["a"])
-        self.assertFalse(baseline["mine"])
-        private = self.call(42, "agreements", **query, action="confirm", topic=3,
-                            revision=baseline["revision"])["items"][3]
+        self.assertEqual(self.call(42, "agreements", **query)["items"], {})
+        self.assertEqual(state["agreementCount"]["room"],0)
+        private = self.call(42, "agreements", **query, action="propose", topic=3,
+                            choices=[1,0])["items"][3]
         self.assertTrue(private["test"])
         self.assertTrue(private["mine"])
         with self.assertRaises(server.Problem) as stale:
             self.call(42, "agreements", **query, action="propose", topic=3,
-                      choices=[3, 0], revision=baseline["revision"])
+                      choices=[3, 0], revision=live["items"][3]["revision"])
         self.assertEqual(stale.exception.status, 409)
         updated = self.call(42, "agreements", **query, action="propose", topic=3,
                             choices=[3, 0], revision=private["revision"])["items"][3]

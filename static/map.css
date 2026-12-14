@@ -318,7 +318,7 @@
 #mapViews .on { color:var(--ink) }
 .mapZoom { margin-left:auto; background:var(--field); border-radius:14px; gap:0 }
 .mapZoom button { width:40px; height:44px; background:none; border:0; font-size:21px }
-.mapZoom [data-zoom=reset] { font-size:12px; font-weight:650; width:42px; font-variant-numeric:tabular-nums }
+.mapZoom [data-zoom=reset] { font-size:12px; font-weight:650; width:42px; font-variant-numeric:tabular-nums; white-space:nowrap; overflow-wrap:normal }
 .mapZoom [data-zoom=reset]:disabled { opacity:1; color:var(--map-muted) }
 #mapSearch input::placeholder { color:var(--muted); opacity:1 }
 #mapSearchError { margin-top:8px }
@@ -376,8 +376,8 @@
   #mapBlockSheet,#mapStage {scroll-margin-top:12px}
   #mapDialog {inset-block-start:max(5dvh,var(--top));max-height:calc(90dvh - var(--top) - var(--bottom))}
 }
-@media(min-width:680px) and (max-height:480px){
-  #map {display:grid;grid-template-columns:310px minmax(0,1fr);column-gap:18px;align-items:start;grid-auto-rows:min-content}
+@media(min-width:540px) and (max-height:480px){
+  #map {display:grid;grid-template-columns:min(46%,310px) minmax(0,1fr);column-gap:12px;align-items:start;grid-auto-rows:min-content}
   #map>* {grid-column:1;min-width:0}
   #mapStage {grid-area:1/2/9/3}
   #mapBlockSheet {grid-area:9/2}
@@ -394,4 +394,27 @@
 .campusMap .campusPlaces text {
   fill:var(--map-ink); font-weight:650; paint-order:stroke;
   stroke:var(--campus-ground); stroke-width:9; stroke-linejoin:round;
+}
+
+.campusBlock .brickEdge,.campusBlock.available .brickEdge {fill:#a83b25;stroke:#9b331e;stroke-width:3}
+.campusBlock .campusRoof {fill:#ead2c4;stroke:#b46c51}
+.campusBlock.available .campusRoof {fill:#ffbc95;stroke:#ca5932}
+.campusBlock.own .campusRoof {fill:#bc3a1c;stroke:#8b2e16}
+.campusMap .campusBlock.own text {fill:#fff9ed}
+[data-theme=dark] .campusBlock:not(.own) .campusRoof {fill:#584343;stroke:#9f7469}
+[data-theme=dark] .campusBlock.available:not(.own) .campusRoof {fill:#814832;stroke:#ec9466}
+.campusMap .campusBlock:focus-visible .campusRoof {stroke:var(--ink);stroke-width:8}
+@media(min-width:540px) and (max-width:679px) and (max-height:480px){
+  .mapBuildings{grid-template-columns:98px repeat(3,minmax(0,1fr));gap:4px}
+  .mapBuildings .mapCampusBack svg,.mapFloors span{display:none}
+  .mapBuildings button,#mapViews button{font-size:12px}
+  .mapZoom button{width:30px}
+  .mapZoom [data-zoom=reset]{width:36px;font-size:11px}
+  .mapBoardHead,.newPlan .mapLegend summary{padding:9px}
+  .mapBoardHead strong,.mapBoardHead span{font-size:12px}
+  .mapToolbar{gap:4px}
+  .mapFloors{gap:2px}
+  .scroll{padding-block:10px}
+  .mapOwnRoom{margin:0}
+  .mapRoomLinks button{min-width:0;font-size:12px;padding:4px}
 }

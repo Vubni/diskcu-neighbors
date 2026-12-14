@@ -69,7 +69,9 @@ class BirthdayTest(unittest.TestCase):
     def test_shared_card(self,telegram):
         telegram.return_value=dict(id=-123,type="supergroup",is_forum=True)
         for uid in (1,2):
-            self.api(uid,"birthday",birthday="12.12",shareRoom=uid==1)
+            with self.db:
+                server.api(self.db,"birthday",dict(birthday="12.12",shareRoom=uid==1,shareTag=uid==1,address=["A",305,"a"]),
+                           dict(id=uid,first_name="Егор",username="one_user" if uid==1 else "private_user"))
         with self.db:
             self.db.execute("UPDATE people SET name='A <B>',username='one_user' WHERE id=1")
             self.db.execute("UPDATE people SET username='private_user' WHERE id=2")
@@ -84,6 +86,28 @@ class BirthdayTest(unittest.TestCase):
         self.assertIn("Егор",caption)
         self.assertNotIn("private_user",caption)
         self.assertEqual(cards[0]["photo"],"attach://card")
+
+    @patch.object(bot,"call")
+    @patch.object(bot,"FLOOD_CHAT_ID",-123)
+    def test_old_combined_choice_and_separate_room_choice(self,telegram):
+        telegram.return_value=dict(id=-123,type="supergroup",is_forum=True)
+        with self.db:
+            self.db.execute("INSERT INTO birthdays(id,day_month,share_room) VALUES(1,'12.12',1)")
+        self.assertFalse(self.api(1,"state")["shareRoom"])
+        with self.assertRaises(server.Problem):
+            self.api(1,"birthday",birthday="12.12",shareRoom=True)
+        bot.congratulate(self.db,datetime(2026,12,12))
+        first=telegram.call_args_list[-1].kwargs["caption"]
+        self.assertIn("Егор",first)
+        self.assertNotIn("305",first)
+        with self.db:
+            server.api(self.db,"birthday",dict(birthday="12.12",shareRoom=True,shareTag=False,address=["A",305,"a"]),
+                       dict(id=1,first_name="Егор",username="test_user"))
+            self.db.execute("UPDATE people SET username='test_user' WHERE id=1")
+        bot.congratulate(self.db,datetime(2027,12,12))
+        second=telegram.call_args_list[-1].kwargs["caption"]
+        self.assertIn("A · 305a",second)
+        self.assertNotIn("@test_user",second)
 
     @patch.object(bot,"call")
     def test_only_configured_forum(self,telegram):

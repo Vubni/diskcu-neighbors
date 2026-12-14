@@ -61,20 +61,101 @@ header small {font-size:13px; font-weight:600; color:var(--muted); line-height:1
 .themeRail button {display:grid; place-items:center; width:36px; height:36px; border-radius:50%; color:var(--muted)}
 .themeRail [aria-pressed=true] {color:var(--ink); background:var(--field); box-shadow:var(--shadow)}
 
-/* The address and the two towers share a single skyline. */
-.hero {position:relative; isolation:isolate; display:flex; align-items:center; overflow:hidden; min-height:clamp(158px,45vw,216px); border-radius:24px; padding:clamp(16px,5vw,28px); background:linear-gradient(155deg,#ffb795 2%,#ff7352 54%,#ff5124); color:#181412}
-.facade {position:absolute; bottom:-1px; right:-3%; width:53%; max-height:107%; z-index:-1; pointer-events:none}
+.hero {position:relative; isolation:isolate; display:flex; align-items:center; overflow:hidden; min-height:clamp(158px,45vw,216px); border-radius:24px; padding:clamp(16px,5vw,28px); background:linear-gradient(145deg,#ffc69f 0%,#ff976f 43%,#ff6944 86%); color:#181412}
+.diskSky,.diskHouse {
+  position:absolute;
+  right:0;
+  bottom:0;
+  pointer-events:none;
+  z-index:-1;
+}
+.diskSky {width:50%;height:100%}
+.diskHouse {
+  right:-1px;
+  bottom:-1px;
+  height:114%;
+  aspect-ratio:1;
+  max-width:60%;
+  min-width:min(51%, 324px);
+  background:center/100% 100% no-repeat;
+}
+.diskWing {position:absolute;z-index:1;top:0;left:calc(-100% * 87 / 760);width:calc(100% * 94 / 760);height:100%}
+.hasBottomNav .diskHouse {min-width:0;max-width:clamp(47%,calc(85% - 112px),56%)}
+.hero:not([data-facade]) .diskWing {display:none}
+.hero[data-facade=day] .diskHouse {background-image:var(--disk-day)}
+.hero:is([data-facade=night],[data-facade=twilight]) .diskHouse {background-image:var(--disk-night)}
+.hero[data-facade=twilight] .diskHouse::after {
+  content:"";position:absolute;inset:0;background:var(--disk-day) center/100% 100% no-repeat;opacity:var(--lit)
+}
+@media(max-width:355px) {
+  .diskHouse {max-width:55%}
+  .hasBottomNav #homeMap {padding-inline:12px;gap:7px}
+}
+@media(max-height:740px) and (min-width:480px) {
+  .diskHouse {min-width:0; aspect-ratio:1.14}
+  .diskSky {width:43%; right:2%}
+}
 .heroText {max-width:60%}
-.nightSky,[data-theme=dark] .birds,[data-theme=dark] .sun {display:none}
-[data-theme=dark] .nightSky {display:inline}
-[data-theme=dark] .hero {background:linear-gradient(151deg,#182032 5%,#303858 58%,#ae6359); color:#fff9ed}
-[data-theme=dark] .hero #homeMap {background:#fff5e9; color:#1b1b1c}
-[data-theme=dark] #tower [fill="#ffe2c8"] {fill:#888ba0}
-[data-theme=dark] #tower [fill="#2d2b2b"] {fill:#2c3045}
-[data-theme=dark] #tower [fill="#ffefdb"],[data-theme=dark] #tower [fill="#fff1d9"] {fill:#c7c3ca}
-[data-theme=dark] #tower [fill="#e9b698"] {fill:#878698}
-[data-theme=dark] #tower [fill="#a86756"] {fill:#565366}
-[data-theme=dark] #tower [fill="#fe552d"] {fill:#ffb166}
+.hero:not([data-light=night]) :is(.nightSky,.moon),.hero[data-light=night] :is(.birds,.sun){display:none}
+.hero[data-light=night] {color:#fff9ed}
+.hero[data-light=night] #homeMap {background:#fff5e9; color:#1b1b1c}
+@media(prefers-reduced-motion:no-preference){
+  .diskSky .sun {transition:cx var(--travel,0s) linear,cy var(--travel,0s) linear,r var(--travel,0s) linear}
+  .diskSky .moon {transition:transform var(--travel,0s) linear}
+  .hero[data-facade=twilight] .diskHouse::after {transition:opacity 3s ease}
+}
+.hero::before,.hero::after,.skyPrecip {
+  content:""; position:absolute; inset:0; pointer-events:none; z-index:-1;
+}
+.hero::before {background:var(--cloud-sky);opacity:var(--overcast,0)}
+.skyClouds {display:none;fill:#fff9ed}
+.hero[data-weather=clouds] .skyClouds {display:block;opacity:.8}
+.hero[data-weather=overcast] .skyClouds {display:block;opacity:.52}
+.hero[data-light=night] .skyClouds {fill:#8596bb;opacity:.45}
+.hero:is([data-weather=clouds],[data-weather=overcast]) .birds {display:none}
+.hero[data-weather]:not([data-weather=clear],[data-weather=clouds]) .diskSky > :not(.skyClouds) {visibility:hidden}
+.hero[data-weather=fog]::after {
+  background:linear-gradient(170deg,transparent 30%,#e0e5e960 66%,#e2edf4e0 100%);
+}
+.hero[data-weather=fog][data-light=night]::after {background:linear-gradient(170deg,transparent 25%,#91a7c035 60%,#92acc49c)}
+.hero[data-weather]:not([data-weather=clear],[data-weather=clouds]) .diskHouse {filter:saturate(.8) brightness(.93)}
+.snowRoof {display:none;position:absolute;inset:0;width:100%;height:100%;fill:none;stroke:#f6fcff;stroke-width:11;stroke-linecap:round;z-index:2}
+.hero[data-weather=snow] .snowRoof {display:block}
+.hero[data-light=night] .snowRoof {stroke:#dbe4ff}
+.skyPrecip {
+  overflow:hidden; -webkit-mask-image:linear-gradient(105deg,#0002 8%,#0001 34%,#000 57%);
+  mask-image:linear-gradient(105deg,#0002 8%,#0001 34%,#000 57%);
+}
+.skyPrecip svg {position:absolute;top:-100%;right:-10%;width:115%;height:200%;overflow:visible;transform:skewX(-13deg)}
+.hero[data-weather=snow] .skyPrecip svg {transform:none}
+@media(prefers-reduced-motion:no-preference){
+  .skyPrecip svg {animation:precipFall 1.7s linear infinite}
+  .skyPrecip svg+svg {animation-duration:1.05s}
+  .hero[data-weather=snow] .skyPrecip svg {animation:flakeFall 12s linear infinite}
+  .hero[data-weather=snow] .skyPrecip svg+svg {animation-duration:8s}
+  .hero[data-weather=storm] .skyPrecip svg {animation-duration:.78s}
+  .skyClouds {animation:skyDrift 36s ease-in-out infinite alternate}
+  .hero::before {transition:opacity .65s ease}
+}
+@keyframes precipFall {from{transform:skewX(-13deg)}to{transform:skewX(-13deg) translateY(50%)}}
+@keyframes flakeFall {0%{transform:translate(0,0)}50%{transform:translate(-3%,25%)}100%{transform:translate(0,50%)}}
+@keyframes skyDrift {from{transform:translateX(-4px)}to{transform:translateX(15px)}}
+#weatherButton {
+  position:absolute;right:5px;bottom:2px;padding:14px 17px;min-width:48px;
+  color:#fff;background:none;isolation:isolate;border-radius:20px;
+  font-size:14px;line-height:1.25;font-weight:650;font-variant-numeric:tabular-nums;
+}
+#weatherButton::before {content:"";position:absolute;inset:8px 6px;background:#151829d9;border:1px solid #ffffff3d;border-radius:20px;z-index:-1}
+#weatherDetails {max-width:356px}
+#weatherDetails h2 {margin:3px 36px 6px 0;font-size:23px}
+#weatherDetails form button {float:right;width:36px;height:36px;font-size:24px;line-height:1;background:var(--soft);border-radius:50%}
+#weatherDetails p {font-size:13px;color:var(--muted);margin:5px 0}
+#weatherDetails #weatherSummary {font-size:18px;color:var(--ink);font-weight:550}
+#weatherDetails dl {display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:17px 0}
+#weatherDetails dl div {background:var(--field);border-radius:15px;padding:12px 14px}
+#weatherDetails dt {font-size:13px;color:var(--muted)}
+#weatherDetails dd {font-size:23px;font-weight:650;margin:2px 0 0}
+#weatherDetails a {color:var(--action);text-underline-offset:2px}
 .hero h1 {font-size:clamp(32px,8.75vw,53px); font-weight:740; letter-spacing:-.04em; line-height:.99}
 .hasBottomNav .hero h1 {font-size:clamp(35px,10.5vw,62px); white-space:nowrap; font-variant-numeric:tabular-nums}
 #roomCaption {font-size:clamp(12px,3.3vw,15px); line-height:1.3; font-weight:560; text-wrap:balance; margin-top:7px}
@@ -366,7 +447,7 @@ dialog::backdrop {background:#1011168a}
 @media (prefers-reduced-motion:no-preference) {
   button,.person,.choices span {transition:background-color .15s,color .15s,transform .12s}
   button:active,.person[href]:active,.choices label:active span {transform:scale(.97)}
-  .hero .facade {animation:arrive .36s cubic-bezier(.16,.84,.27,1)}
+  .hero :is(.diskSky,.diskHouse) {animation:arrive .36s cubic-bezier(.16,.84,.27,1)}
   @keyframes arrive {from {transform:translateY(7px);opacity:.8}}
   #mapBlockSheet:not([hidden]) {animation:openBlock .18s cubic-bezier(.16,.84,.27,1)}
   @keyframes openBlock {from {transform:translateY(6px);opacity:.72}}
@@ -556,4 +637,63 @@ dialog::backdrop {background:#1011168a}
 @media(hover:hover) and (pointer:fine) {
   #market .link:hover,.priceMode:hover {text-decoration:underline;text-underline-offset:3px}
   #addPhotos:enabled:hover {border-style:solid}
+}
+#list {margin-bottom:16px}
+#directory #agreementEntry.firstAgreement:not(.awaitingResponse) {background:var(--field);color:var(--ink);border-radius:18px 18px 0 0;margin:0;padding:14px 16px;gap:12px;position:relative}
+#directory #agreementEntry.firstAgreement .agreementMark {width:32px;height:26px;color:var(--action);flex:none}
+#directory #agreementEntry.firstAgreement .agreementMark svg {width:25px;height:25px}
+#directory #agreementEntry.firstAgreement::after {position:absolute;content:"";bottom:0;left:60px;right:13px;border-bottom:1px solid var(--soft)}
+#directory #agreementEntry.firstAgreement strong {font-size:16px;font-weight:620;letter-spacing:-.01em}
+#directory #agreementEntry.firstAgreement small {color:var(--muted);margin-top:0;font-size:13px;font-weight:460}
+#directory #agreementEntry.firstAgreement b {background:none;border-radius:0;font-size:0;width:8px;height:8px;transform:rotate(45deg);border:solid var(--muted);border-width:1.7px 1.7px 0 0;margin-right:2px}
+#directory #agreementEntry.firstAgreement:not([hidden],.awaitingResponse) + #bathEntry {border-radius:0 0 18px 18px;padding-block:16px}
+#profile details {scroll-margin-top:calc(12px + var(--top))}
+#directory #bathEntry::after {border-color:var(--muted);margin-right:2px}
+#directory #bathEntry span {color:var(--muted);font-size:13px;font-weight:460}
+#form .hint {margin:19px 0 12px;padding-top:16px;font-size:14px}
+#form #privacyConsentRow {font-size:14px}
+#form #submit {margin-top:19px}
+@media(max-height:630px) and (orientation:portrait){
+  body:not(.hasBottomNav) .hero{min-height:100px}
+  #form .hint {margin:11px 0 10px;padding-top:10px;font-size:13px}
+  #form h2 {margin-bottom:8px}
+  #form #submit{margin-top:12px;min-height:48px;padding-block:10px}
+  #form .columns{margin:10px 0 6px}
+  #form .choices span,#form #num {height:44px}
+  #form legend {margin-bottom:5px}
+  #form {padding-top:12px}
+  #form #privacyConsentRow {font-size:13px}
+  #list{margin-bottom:11px}
+  #directory #agreementEntry.firstAgreement:not(.awaitingResponse){padding-block:10px}
+  #directory #agreementEntry.firstAgreement:not([hidden],.awaitingResponse)+#bathEntry {padding-block:12px}
+}
+#confirmAddress {font-weight:550;line-height:1.45;margin:16px 0;padding:14px;background:var(--field);border-radius:14px}
+#form .choices input:focus-visible+span {outline-offset:1px}
+#form .choices label:has(input:disabled){opacity:.7}
+#birthdayForm .birthdayOption {display:flex;align-items:center;gap:10px;font-weight:510;min-height:44px}
+#birthdayDate {margin-bottom:8px}
+#birthdayPreview {font-size:14px;line-height:1.4;margin:8px 0 16px;padding:12px;background:var(--soft);border-radius:12px}
+#marketHelp {margin:0 0 15px;color:var(--muted);font-size:14px}
+#marketHelp summary {font-weight:620;line-height:44px;color:var(--action)}
+#marketHelp p+p {margin-top:8px}
+#publishedPost {padding-block:12px}
+#list:has(.empty) {margin-bottom:12px}
+@media(max-width:355px){
+  header {gap:5px}
+  header small {padding-left:5px}
+  .themeRail {gap:0}
+  .themeRail button {width:34px}
+}
+@media(max-width:330px){
+  .logo{width:28px;height:30px}
+  header strong{font-size:21px}
+}
+@media(max-height:630px) and (orientation:portrait){
+  #form #privacyConsentRow{margin:8px 0}
+}
+@media(max-height:480px) and (orientation:landscape) {
+  .hasBottomNav main:has(#map:not([hidden])){max-width:970px;padding-inline:12px}
+}
+@media(min-width:356px){
+  .themeRail button:hover{color:var(--ink)}
 }

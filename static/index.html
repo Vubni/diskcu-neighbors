@@ -13,57 +13,68 @@
   }
   reportStartup('page_js');
 </script>
-<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/map.css"><script defer src="/telegram-web-app.js"></script><script defer src="/app.js"></script><script defer src="/map.js"></script><link rel="stylesheet" href="/agreements.css"><script defer src="/agreements.js"></script><link rel="stylesheet" href="/bathroom.css"><script defer src="/bathroom.js"></script><script defer src="/market.js"></script></head>
+<link rel="stylesheet" href="/style.css"><link rel="stylesheet" href="/map.css"><script defer src="/sky.js"></script><script defer src="/telegram-web-app.js"></script><script defer src="/app.js"></script><script defer src="/map.js"></script><link rel="stylesheet" href="/agreements.css"><script defer src="/agreements.js"></script><link rel="stylesheet" href="/bathroom.css"><script defer src="/bathroom.js"></script><script defer src="/market.js"></script>
+<style>:root{--disk-day:url("/disk-day.webp");--disk-night:url("/disk-night.webp")}</style>
+</head>
 <body><main><header><svg class="logo" aria-hidden="true" viewBox="0 0 52 54" fill="currentColor">
 <path d="M.5 9 18.5.5 35 7.3 17 16zM17.8 17.4 35.4 9v1.7L51 17l-19.5 9.3-13.7-5.8z"/>
 <path fill-rule="evenodd" d="M0 10.8 16 17.6v30L0 40.7ZM4.3 18v7.1l6 2.5v-7zM17.6 22 31.4 27.8 51.7 18v22.7L28.3 53 17.6 48.5ZM22.2 33.4v7.1l5.8 2.5v-7z"/>
-<path fill="var(--signal)" d="M42 28 48.2 24.9v7L42 35Z"/></svg><strong>соседи<span>.</span></strong><small>Диск</small><div class="themeRail" role="group" aria-label="Тема оформления"><button type="button" data-mode="light" title="Светлая тема" aria-label="Светлая тема"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button><button type="button" data-mode="dark" title="Тёмная тема" aria-label="Тёмная тема"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20.9 13.4A9.1 9.1 0 0 1 10.6 3.1a9.1 9.1 0 1 0 10.3 10.3Z"/></svg></button></div></header>
+<path fill="var(--signal)" d="M42 28 48.2 24.9v7L42 35Z"/></svg><strong>соседи<span>.</span></strong><small>Диск</small><div class="themeRail" role="group" aria-label="Тема оформления"><button type="button" data-mode="auto" aria-label="Как в Telegram или системе" title="Автоматическая тема"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/></svg></button><button type="button" data-mode="light" title="Светлая тема" aria-label="Светлая тема"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button><button type="button" data-mode="dark" title="Тёмная тема" aria-label="Тёмная тема"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20.9 13.4A9.1 9.1 0 0 1 10.6 3.1a9.1 9.1 0 1 0 10.3 10.3Z"/></svg></button></div></header>
 
 <section class="hero">
-<svg class="facade" viewBox="0 0 200 190" aria-hidden="true">
-  <defs>
-    <pattern id="windowDay" width="17" height="22" patternUnits="userSpaceOnUse">
-      <path d="M3 4h11v14H3z" fill="#141619"/><path d="M5 6h8v12H5z" fill="#353536"/>
-      <path d="M10 6v12" stroke="#15171b" stroke-width="1.5"/>
-    </pattern>
-    <pattern id="windowShade" width="15" height="22" patternUnits="userSpaceOnUse">
-      <path d="M4 4h8v14H4z" fill="#0c1015"/><path d="M4 4h8v2H4z" fill="#07090a"/>
-    </pattern>
-    <g id="tower">
-      <path d="M0 0 60-27 128 0 68 27Z" fill="#ffefdb"/>
-      <path d="M6 0 60-24 121 .2 68 24Z" fill="#e9b698"/>
-      <path d="M40-8 66-19 94-8 68 3Z" fill="#fff1d9"/>
-      <path d="M40-8 68 3v8L40 0Z" fill="#a86756"/>
-      <path d="M68 3 94-8v8L68 11Z" fill="#573e3a"/>
-      <g transform="skewY(21.65)">
-        <path fill="#ffe2c8" d="M0 0h68v195H0z"/>
-        <path fill="url(#windowDay)" d="M0 1h68v195H0z"/>
-        <path d="M4 48h10v14H4zM38 26h10v14H38zM55 114h10v14H55z" fill="#fe552d"/>
-        <path d="M0 0h68" stroke="#fff1dc" stroke-width="3"/>
-      </g>
-      <g transform="translate(68 27) skewY(-24.23)">
-        <path fill="#2d2b2b" d="M0 0h60v195H0z"/>
-        <path fill="url(#windowShade)" d="M0 0h60v195H0z"/>
-        <path d="M19 48h8v14h-8zM49 4h8v14h-8zM4 92h8v14H4z" fill="#ffd49b"/>
-        <path d="M34 70h8v14h-8z" fill="#ff5734"/>
-        <path d="M0 0h60" stroke="#131519" stroke-width="3"/>
-      </g>
-    </g>
-  </defs>
-  <circle class="sun" cx="116" cy="78" r="57" fill="#ffe796"/>
-  <g class="nightSky" fill="#fff0d6">
-    <path d="M92 26a23 23 0 1 0 17 35A24 24 0 0 1 92 26"/>
-    <path d="m47 47 1 4 4 1-4 1-1 4-1-4-4-1 4-1zm78-34 1 3 3 1-3 1-1 3-1-3-3-1 3-1zM74 81l1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/>
-    <circle cx="20" cy="29" r="1.3"/><circle cx="63" cy="18" r="1"/><circle cx="29" cy="77" r="1.1"/><circle cx="58" cy="64" r=".7"/>
+<svg class="diskSky" viewBox="0 0 176 176" aria-hidden="true">
+  <circle class="sun" cx="85" cy="69" r="50" fill="#ffebae"/>
+  <path class="birds" d="M17 40q5-2 8 3 1-5 7-6M35 26q3-1 6 2 2-4 5-4" stroke="#43282a" stroke-width="1.85" fill="none" stroke-linecap="round"/>
+  <g class="nightSky" fill="#fff1d2">
+    <path data-x="24" data-y="49" d="m24 44 1 4 4 1-4 1-1 4-1-4-4-1 4-1z"/>
+    <path data-x="95" data-y="17" d="m95 13 1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/>
+    <path data-x="49" data-y="79" d="m49 75 1 3 3 1-3 1-1 3-1-3-3-1 3-1z"/>
+    <circle cx="10" cy="21" r="1.25"/><circle cx="37" cy="15" r="1"/>
+    <circle cx="21" cy="88" r="1.15"/><circle cx="32" cy="67" r=".75"/>
+    <circle cx="94" cy="39" r="1.1"/><circle cx="118" cy="14" r=".9"/>
   </g>
-  <use href="#tower" transform="translate(87 50) scale(.97)"/>
-  <use href="#tower" transform="translate(23 108) scale(.86)"/>
-  <path class="birds" d="M21 52q5-2 8 3 1-5 7-6M42 38q3-1 6 2 2-4 5-4" stroke="#242224" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+  <g class="moon" fill="#fff1d2"><circle r="22" opacity=".1"/><path/></g>
+  <g class="skyClouds">
+    <path d="M75 26q6-8 15-6 10-17 27-9 5 2 8 8 15-4 23 7Z"/>
+    <path opacity=".6" d="M9 34q5-6 13-4 6-10 15-8 5 1 9 6 8-2 12 6Z"/>
+    <path d="M21 71q4-6 14-7 6-11 19-9 9-16 25-13 12 1 18 17 10-3 15 4 10 0 15 8Z"/>
+    <path opacity=".4" d="M8 76q9-6 19-6h60q-6 6-21 6Z"/>
+  </g>
 </svg>
+<span class="diskHouse" aria-hidden="true">
+  <svg class="snowRoof" viewBox="0 0 760 760" preserveAspectRatio="none">
+    <path d="M177 538 566 173 760 222M0 611 44 608M70 607 130 610 182 622"/>
+  </svg>
+  <svg class="diskWing" viewBox="-87 0 94 760" preserveAspectRatio="none">
+    <path fill="var(--brick)" d="M-83 638-43 610 7 614V760H-83Z"/>
+    <path fill="#180d25" opacity=".34" d="M-83 638-43 610V760H-83Z"/>
+    <path fill="var(--roof)" d="M-87 634-40 599 7 598V616L-43 613Z"/>
+    <path fill="#111632" opacity=".35" d="M-87 634-40 599-43 613Z"/>
+    <path stroke="var(--trim)" stroke-width="2" fill="none" d="M-85 634-43 613 7 615M-82 640-43 620 7 622"/>
+    <path fill="var(--trim)" d="M-83 634-43 614 7 616V620L-43 618-83 638ZM-83 694-43 687 7 689V692L-43 690-83 697ZM-83 701-43 695 7 697V701L-43 699-83 705Z"/>
+    <path fill="var(--glass)" d="M-77 646l7-3v14l-7 3Zm17-8 8-3v17l-8 3Zm-17 73 7-1v15l-7 1Zm16-2 8-1v17l-8 1Zm29-77h12v19h-12Zm27 1H7v19H-5Zm-27 33h12v21h-12Zm27 1H7v21H-5Zm-27 39h12v17h-12Zm27 0H7v18H-5Z"/>
+    <path fill="none" stroke="var(--trim)" stroke-width="3.5" d="M-36 689V666a10 10 0 0 1 20 0V690M-36 665H-16"/>
+    <path fill="var(--window)" d="M-77 670l7-2v17l-7 2Zm16-5 8-2v19l-8 2Zm30 2h10v19h-10Zm27 40H6v16H-4Z"/>
+    <path stroke="#181224" opacity=".6" stroke-width="1.5" d="M-26 667v19M1 707v16M-43 620V760"/>
+  </svg>
+</span>
+<div class="skyPrecip" aria-hidden="true"></div>
+<button id="weatherButton" type="button" aria-haspopup="dialog" aria-controls="weatherDetails" hidden></button>
 <div class="heroText"><h1 id="headline">Кто живёт<br>рядом?</h1>
 <p id="roomCaption" hidden></p>
 <button type="button" id="homeMap" hidden>На карте<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M6 6h12v12"/></svg></button></div>
 </section>
+<dialog id="weatherDetails" aria-labelledby="weatherTitle">
+  <form method="dialog"><button aria-label="Закрыть" autofocus>×</button></form>
+  <h2 id="weatherTitle">Погода в Диске</h2>
+  <p id="weatherSummary"></p>
+  <dl>
+    <div><dt>Восход</dt><dd id="sunriseTime"></dd></div>
+    <div><dt>Закат</dt><dd id="sunsetTime"></dd></div>
+  </dl>
+  <p id="weatherTime"></p>
+  <p>По данным <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a> · <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a></p>
+</dialog>
 <p id="status" role="status">Загрузка…</p>
 <button id="retryStartup" class="link" type="button" hidden>Повторить</button>
 <script>
@@ -85,26 +96,31 @@
 <div class="columns"><label>Номер блока<input id="num" inputmode="numeric" pattern="[1-5][0-9]{2}" title="Введи три цифры, например 302" placeholder="302" maxlength="8" aria-describedby="addressHint" autocomplete="off" required></label>
 <fieldset><legend>Комната</legend><div class="choices" id="sides"></div></fieldset></div>
 <p id="addressHint" role="status"></p>
-<label id="capacityRow" hidden>Сколько всего мест в комнате?<input id="capacity" type="number" inputmode="numeric" min="2" max="4" placeholder="От 2 до 4, включая твоё место"></label>
-<p class="hint">Твою комнату и профиль Telegram увидят все зарегистрированные жильцы. <a class="link" href="/privacy" target="_blank" rel="noopener">Как используются мои данные</a></p>
-<label id="privacyConsentRow"><input type="checkbox" id="privacyConsent" required> <span>Даю <a href="/consent" target="_blank" rel="noopener">согласие на обработку данных</a> и показ профиля зарегистрированным жильцам.</span></label>
-<p id="formError" role="alert"></p>
-<button class="primary" id="submit">Продолжить <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button><button type="button" class="link" id="cancel" hidden>Отмена</button></form>
+<fieldset id="capacityRow" hidden><legend>Сколько мест в комнате, включая твоё?</legend><div class="choices" id="capacity"></div></fieldset>
+<p id="confirmAddress" role="status" hidden></p>
+<p id="visibilityHint" class="hint">Все участники каталога увидят твою комнату и профиль Telegram. <a class="link" href="/privacy" target="_blank" rel="noopener">О данных</a></p>
+<label id="privacyConsentRow"><input type="checkbox" id="privacyConsent" required> <span>Даю <a href="/consent" target="_blank" rel="noopener">согласие на обработку данных</a> и показ профиля в каталоге.</span></label>
+<p id="formError" role="alert"></p><a id="addressHelp" class="link" hidden target="_blank" rel="noopener" href="/rules#address">Нет моей комнаты или неверный адрес</a>
+<button class="primary" id="submit">Проверить адрес <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button><button type="button" class="link" id="cancel" hidden>Отмена</button></form>
 
 <section id="directory" hidden><div class="roomsTitle"><h2>Мои соседи</h2>
 <button class="link" id="openMarket" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h10l9 9-10 10-9-9Z"/><circle cx="8" cy="8" r="1.4"/></svg>Барахолка</button></div><div id="tabs" class="tabs" role="group" aria-label="Где искать соседей"></div>
 <label id="neighborSearch" class="listSearch" hidden><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
 <input type="search" id="neighborQuery" autocomplete="off" placeholder="Имя, @username или комната" aria-label="Найти соседа на этаже"></label>
+<div id="list"></div>
 <button hidden id="agreementEntry" type="button"><span class="agreementMark" aria-hidden="true"><svg viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M7 6h19v14H14l-6 5v-5H5V9a3 3 0 0 1 2-3Z"/><path d="m11 13 3 3 7-7"/></svg></span><span><strong>Наши договорённости</strong><small></small></span><b aria-hidden="true">›</b></button>
-<button type="button" id="bathEntry" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2 12h20M4 12V6a3 3 0 0 1 6 0M3 12q0 8 6 8h6q6 0 6-8M7 20v2M17 20v2"/></svg>Ванная<span>Кто когда ходит</span></button>
-<div id="list"></div></section>
+<button type="button" id="bathEntry" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2 12h20M4 12V6a3 3 0 0 1 6 0M3 12q0 8 6 8h6q6 0 6-8M7 20v2M17 20v2"/></svg>Ванная<span>Расписание</span></button>
+</section>
 <section id="market" class="page" hidden>
 <div class="roomsTitle">
   <button class="link" id="marketBack"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg><span>К соседям</span></button>
   <a class="link" id="marketTopic" href="https://t.me/c/4313254279/11146/18545" target="_blank" rel="noopener">Открыть топик <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
 </div>
 <h2 id="marketTitle" tabindex="-1">Барахолка</h2>
-<p id="draftNote" class="hint">Пока доступен только предпросмотр.</p>
+<p id="draftNote" class="hint" hidden>Только предпросмотр. Отправка отключена.</p>
+<details id="marketHelp"><summary>Правила объявлений</summary>
+<p>Размещай свои вещи и запросы. Без спама, рекламы, запрещённых товаров и чужих данных. Учитывай правила группы и ограничения кампуса.</p>
+<p>Чтобы снять пост или пожаловаться, отправь <a target="_blank" rel="noopener" href="https://t.me/egor_vubni">администратору</a> ссылку на сообщение. <a href="/rules#market" target="_blank" rel="noopener">Подробнее</a></p></details>
 <form id="listing" novalidate>
   <fieldset><legend class="mapScreenReader">Объявление</legend><div class="choices" id="marketKinds"></div></fieldset>
   <div id="pictures">
@@ -160,6 +176,7 @@
     <div class="caption"><strong id="postHeading"></strong><p id="postDescription" dir="auto"></p>
     <div id="postPlace"></div><div>💬 <span id="postContact"></span></div><p id="postKind"></p></div>
   </article>
+  <a class="link" id="publishedPost" hidden target="_blank" rel="noopener">Открыть объявление</a>
   <p id="postNotice" class="hint" role="status"></p>
   <button class="primary" id="publish" hidden>Опубликовать в «Барахолке»</button>
   <button class="link" id="editListing">Изменить объявление</button>
@@ -229,15 +246,23 @@
 <p id="activityError" role="alert"></p></details>
 <details id="birthdayPanel" hidden>
 <summary class="profileRow"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 20v-9h18v9zM2 20h20M6 11V8m6 3V8m6 3V8M6 5V3m6 2V3m6 2V3M3 15q2.25-2 4.5 0t4.5 0 4.5 0 4.5 0"/></svg><span>День рождения<small id="birthdaySummary"></small></span><span id="birthdayCurrent"></span></summary>
-<p class="hint">Сохраняя дату, ты разрешаешь боту каждый год в 00:00 по Москве публиковать твоё имя, комнату и @username (если есть) в поздравлении в теме «Флудилка» в группе «ЦУ в Диске». Соседи в каталоге дату не увидят. Для 29 февраля в обычный год поздравим 28-го.</p>
+<p class="hint">В день рождения бот поздравит тебя во «Флудилке» группы «ЦУ в Диске» с 00:00 по Москве. Участники узнают дату.</p>
 <form id="birthdayForm">
-<label>День и месяц <input id="birthdayDate" placeholder="ДД.ММ" maxlength="5" required autocomplete="off"></label>
-<button class="primary" type="submit">Сохранить и включить поздравления</button>
+<label>День и месяц <input id="birthdayDate" placeholder="ДД.ММ" maxlength="5" required autocomplete="off" inputmode="numeric"></label>
+<p class="hint" id="leapHint" hidden>В обычный год поздравим 28 февраля.</p>
+<label class="birthdayOption"><input type="checkbox" id="birthdayRoom">Добавить комнату</label>
+<label class="birthdayOption"><input type="checkbox" id="birthdayTag">Добавить @username</label>
+<p id="birthdayPreview" aria-live="polite"></p>
+<button class="primary" type="submit">Включить поздравления</button>
 <button class="link" type="button" id="birthdayDelete" hidden>Удалить дату и отключить поздравления</button>
 <p id="birthdayStatus" role="status"></p>
 </form></details>
 </div>
 <div class="profileGroup">
+<a class="profileRow" href="/rules" target="_blank" rel="noopener">
+  <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 3h14v18H5zM9 8h6M9 12h6M9 16h3"/></svg>
+  Правила и помощь
+</a>
 <a class="profileRow" href="/privacy" target="_blank" rel="noopener">
   <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2c3 2 6 3.5 9 4v5c0 5-4 9-9 11-5-2-9-6-9-11V6c3-.5 6-2 9-4Z"/><path d="m8 12 3 3 5-6"/></svg>
   Как используются мои данные
@@ -256,7 +281,7 @@
 <p id="browseNote" role="status"></p><button id="retryBrowse" class="link" hidden>Повторить загрузку</button><div id="totals" class="totals" hidden aria-live="polite">
 <div class="totalCard"><span id="wingLabel"></span><strong id="wingCount"></strong></div>
 <div class="totalCard floorTotal"><span id="floorLabel"></span><strong id="floorCount"></strong></div>
-</div><p id="occupancyNote" class="hint" hidden>Жильцы / места<span id="estimateNote"> · «+» — минимум, считаем от двух мест на комнату</span></p>
+</div><p id="occupancyNote" class="hint" hidden>Вверху — число участников каталога. В комнатах — жильцы / места<span id="estimateNote">. «+» означает оценку</span></p>
 <label id="roomFilter" hidden><input type="checkbox" id="occupiedOnly">Только комнаты с жильцами</label>
 <div id="roomList"></div></div></section>
 <section id="map" class="page" aria-label="Карта этажа" hidden>
@@ -301,13 +326,21 @@
 <div class="adminBody">
 <p id="adminStatus" role="status"></p><button class="link" id="adminRetry" type="button" hidden>Повторить загрузку</button>
 <div id="adminSections" hidden>
+<form id="approvalForm" hidden>
+<h3>Подтверждение адреса</h3>
+<p class="hint">Проверь проживание до выдачи разрешения. Оно действует один раз в течение суток и заменяет предыдущее для этого ID.</p>
+<div class="columns"><label>Telegram ID<input type="text" inputmode="numeric" id="approvalId" pattern="[0-9]+" required></label>
+<label>Адрес<input type="text" id="approvalAddress" placeholder="A · 302a" required></label></div>
+<button class="primary" type="submit" value="allow">Разрешить регистрацию</button>
+<button class="link" type="submit" value="revoke">Отозвать разрешение</button>
+<p id="approvalStatus" role="status"></p></form>
 <div class="tabs adminTabs" role="group" aria-label="Разделы управления">
 <button id="adminConflictsTab" type="button" aria-controls="capacityConflicts"></button>
 <button id="adminResidentsTab" type="button" aria-controls="adminResidents"></button>
 </div>
 <section id="capacityConflicts" aria-labelledby="conflictsTitle">
 <h3 id="conflictsTitle">Расхождения во вместимости</h3>
-<p id="conflictsHint" class="hint">Занято / мест. Выбранная вместимость применяется к этой комнате на этажах 3–5 корпуса.</p>
+<p id="conflictsHint" class="hint">Занято / мест. Выбранная вместимость применится ко всем комнатам в карточке.</p>
 <div id="conflictList"></div>
 </section>
 <section id="adminResidents" hidden>
@@ -317,7 +350,7 @@
 </div>
 </div>
 </details>
-<dialog id="deletePrivacy" aria-labelledby="deleteTitle"><h2 id="deleteTitle">Удалить профиль?</h2><p>Ты исчезнешь из каталога, а твои подтверждения будут сняты. Вернуться можно через новую регистрацию.</p><p id="deleteError" role="status"></p><form method="dialog"><button class="link">Отмена</button></form><button type="button" class="primary" id="confirmRemoval">Удалить мой профиль</button></dialog>
+<dialog id="deletePrivacy" aria-labelledby="deleteTitle"><h2 id="deleteTitle">Удалить профиль?</h2><p>Ты исчезнешь из каталога. Отметки ванной и дата рождения удалятся. Голоса в комнате и блоке сбросятся, общие тексты останутся у соседей. Публикации в Telegram сохранятся.</p><p id="deleteError" role="status"></p><form method="dialog"><button class="link">Отмена</button></form><button type="button" class="primary" id="confirmRemoval">Удалить мой профиль</button></dialog>
 <dialog id="capacityDialog" aria-labelledby="capacityTitle">
 <form id="resizeForm">
 <h2 id="capacityTitle">Вместимость комнаты</h2>

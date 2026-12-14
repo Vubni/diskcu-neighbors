@@ -2,16 +2,19 @@ from datetime import date
 import base64
 import gzip
 import hashlib
+import http.client
 import json
 import os
 import re
 import secrets
 import sqlite3
+import threading
 import time
 from contextlib import closing
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
+from urllib.request import urlopen
 from auth import validate_init_data
 
 ROOT = Path(__file__).parent
@@ -60,7 +63,9 @@ def planned_addresses():
                 yield wing, num, side
 
 
-POLICY_VERSION = "2026-12-11"
+POLICY_VERSION = "2026-12-14"
+REQUIRE_ROOM_APPROVAL = os.getenv("REQUIRE_ROOM_APPROVAL") == "1"
+PLANNED_BLOCKS = {(wing,num) for wing,num,_ in planned_addresses()}
 INACTIVE_DAYS = 180
 
 
@@ -86,6 +91,7 @@ def notices_exist(db):
 
 
 def expire_profiles(db, now):
+    db.execute("DELETE FROM room_approvals WHERE expires <= ?", (now,))
     if notices_exist(db):
         db.execute("UPDATE room_removal_notices SET created_at=? WHERE created_at IS NULL",(now,))
         db.execute("DELETE FROM room_removal_notices WHERE created_at<=?",(now-30*86400,))
@@ -112,6 +118,9 @@ class ResidentServer(ThreadingHTTPServer):
 def setup():
     with closing(connect()) as db, db:
         db.executescript("""
+        CREATE TABLE IF NOT EXISTS room_approvals (
+          id INTEGER PRIMARY KEY, wing TEXT NOT NULL, num INTEGER NOT NULL,
+          side TEXT NOT NULL, expires INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS rooms (
           wing TEXT, num INTEGER, side TEXT, capacity INTEGER NOT NULL,
           PRIMARY KEY (wing,num,side));
@@ -145,6 +154,17 @@ def setup():
         """)
         if "share_room" not in {r[1] for r in db.execute("PRAGMA table_info(birthdays)")}:
             db.execute("ALTER TABLE birthdays ADD COLUMN share_room INTEGER NOT NULL DEFAULT 0")
+        birthday_columns = {r[1] for r in db.execute("PRAGMA table_info(birthdays)")}
+        for column,kind in (("tag","TEXT"),("chosen_at","INTEGER"),("choice_version","TEXT")):
+            if column not in birthday_columns:
+                db.execute(f"ALTER TABLE birthdays ADD COLUMN {column} {kind}")
+        db.execute("""CREATE TRIGGER IF NOT EXISTS birthday_move AFTER UPDATE OF wing,num,side ON people
+                   WHEN (OLD.wing,OLD.num,OLD.side)!=(NEW.wing,NEW.num,NEW.side) BEGIN
+                     UPDATE birthdays SET share_room=0 WHERE id=NEW.id;
+                   END""")
+        db.execute("""CREATE TRIGGER IF NOT EXISTS clear_room_approval AFTER DELETE ON people BEGIN
+                     DELETE FROM room_approvals WHERE id=OLD.id;
+                   END""")
         setup_privacy(db)
         setup_activity(db)
         setup_agreements(db)
@@ -178,6 +198,23 @@ def address(data):
     if wing not in ("A","B","C","D","E") or side not in ("a","b") or not re.fullmatch(r"[1-9][0-9]{2,3}", str(num)):
         raise Problem(400, "Проверь корпус, номер блока и букву комнаты.")
     return wing, int(num), side
+
+
+def registration_key(db,key):
+    wing,num,side = key
+    if num // 100 == 1 and wing in FIRST_FLOOR_LAST_BLOCK:
+        last = FIRST_FLOOR_LAST_BLOCK[wing]
+        if not 101 <= num <= last:
+            raise Problem(400, f"На первом этаже корпуса {wing} есть блоки с 101 по {last}.")
+    elif not (2 <= num // 100 <= 5 and 1 <= num % 100 <= 21):
+        raise Problem(400, "Выбери этаж со 2 по 5 и блок с 01 по 21, например 305.")
+    if wing in ("A","B","D") and (wing,num) not in PLANNED_BLOCKS:
+        raise Problem(400, f"Блока {num} нет на плане корпуса {wing}. Проверь адрес или напиши администратору.")
+    if is_single(wing,num):
+        existing = db.execute("SELECT side FROM rooms WHERE wing=? AND num=? ORDER BY side LIMIT 1",
+                              (wing,num)).fetchone()
+        return wing,num,existing["side"] if existing else "a"
+    return wing,num,side
 
 
 def room_capacity(data):
@@ -341,19 +378,19 @@ def tester_account(db, user):
         db.execute("BEGIN IMMEDIATE")
         tester = db.execute(match, (uid, username)).fetchone()
         if tester is not None and tester["telegram_id"] is None:
+            if db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone():
+                raise Problem(409, "Аккаунт уже зарегистрирован. Уточни тестовый доступ у администратора.")
             db.execute("UPDATE testers SET telegram_id=? WHERE username=?", (uid, tester["username"]))
-            db.execute("DELETE FROM people WHERE id=?", (uid,))
             tester = db.execute(match, (uid, username)).fetchone()
     return tester
 
 
 def agreement_rows(db, wing, num, area, tester_id):
-    rows = {row["topic"]: row for row in db.execute(
-        "SELECT * FROM agreements WHERE (wing,num,area)=(?,?,?)", (wing, num, area))}
     if tester_id is not None:
-        rows.update((row["topic"], row) for row in db.execute(
-            "SELECT * FROM tester_agreements WHERE (tester_id,area)=(?,?)", (tester_id, area)))
-    return rows
+        return {r["topic"]:r for r in db.execute("SELECT * FROM tester_agreements WHERE tester_id=? AND area=?",
+                                                 (tester_id,area))}
+    return {r["topic"]:r for r in db.execute("SELECT * FROM agreements WHERE (wing,num,area)=(?,?,?)",
+                                             (wing,num,area))}
 
 
 def agreement_api(db, data, uid, tester=None):
@@ -373,7 +410,7 @@ def agreement_api(db, data, uid, tester=None):
                           AND (? IN ('block','single') OR side=?)""",(wing,num,area,side)).fetchone()[0]
     tester_id = uid if tester is not None else None
     if tester_id is not None:
-        total = max(2, total)
+        total = 2
     rows = agreement_rows(db, wing, num, area, tester_id)
     topics = () if scope=="block" and is_single(wing,num) else agreement_topics(area)
     kind = "block" if scope == "block" else "agreement"
@@ -404,6 +441,15 @@ def agreement_api(db, data, uid, tester=None):
                                (wing,num,area,topic,values,prior,json.dumps([uid])))
                     notify(db,uid,wing,num,area if area in ("a","b") else None,kind,
                            "change" if row else "proposal")
+        elif action == "withdraw" and row and tester_id is None:
+            votes = set(json.loads(row["votes"]))
+            if uid in votes:
+                votes.remove(uid)
+                db.execute("""UPDATE agreements SET votes=?,revision=hex(randomblob(16))
+                              WHERE (wing,num,area,topic)=(?,?,?,?)""",
+                           (json.dumps(sorted(votes)),wing,num,area,topic))
+                notify(db,uid,wing,num,area if area in ("a","b") else None,kind,"withdraw")
+                clear_activity(db,uid,kind)
         elif action == "confirm" and row:
             if tester_id is not None:
                 db.execute("""INSERT OR IGNORE INTO tester_agreements
@@ -466,9 +512,12 @@ def notice_copy(kind, event):
     if event=="ready":
         return (f"Все в {group} договорились", "Вы подтвердили все пункты. Теперь их можно найти в разделе «Обсуждено».",
                 f"Итоги для {target}")
+    if event=="withdraw":
+        return (f"Пункт для {target} снова обсуждается", "Один из участников отозвал подтверждение.",
+                f"Договорённости {target}")
     if event=="launch":
-        question = "Во сколько гасим свет? Как предупреждаем о гостях?" if room else "Кто первым идёт в ванную? Как делим полки в холодильнике?"
-        return ("Давайте договоримся о быте", question+"\n\nВыбери тему и предложи свой вариант. Когда все согласятся, я пришлю итог.",
+        question = "Во сколько гасим свет? Как согласуем визиты гостей?" if room else "Кто первым идёт в ванную? Как делим полки в холодильнике?"
+        return ("Давайте договоримся о быте", question+"\n\nВыбери тему и предложи свой вариант. Итог появится, когда все подтвердят каждый пункт раздела.",
                 f"Начать с {target}")
     if event=="reset":
         return (f"Состав {target} изменился", "Предложения сохранились. Теперь их нужно подтвердить заново с теми, кто живёт рядом.",
@@ -591,10 +640,14 @@ def publish_listing(db, user, data):
     db.commit()
     import bot
     try:
-        bot.send_listing(user,kind,amount,me["wing"] if data.get("showWing") is True else None,
+        sent = bot.send_listing(user,kind,amount,me["wing"] if data.get("showWing") is True else None,
                          fields,images)
     except (OSError,ValueError,bot.HTTPException):
         raise Problem(502,"Проверь топик перед повтором. Telegram не подтвердил публикацию.")
+    first = sent[0] if isinstance(sent,list) and sent else sent
+    message_id = first.get("message_id") if isinstance(first,dict) else None
+    if type(message_id) is int and message_id>0:
+        return {"ok":True,"messageId":message_id}
     return {"ok":True}
 
 
@@ -635,9 +688,15 @@ def api(db, route, data, user):
     uid = user["id"]
     tester = tester_account(db, user)
     if tester is not None and route not in ("state", "browse", "residents", "agreements"):
-        raise Problem(403, "В тестовом режиме можно смотреть каталог и пробовать договорённости.")
+        raise Problem(403, "В тестовом режиме доступны планы и личные примеры договорённостей.")
+    if tester is not None and route=="residents":
+        return {"people":[]}
+    if tester is not None and route=="browse":
+        return {"rooms":[dict(num=num,side=side,capacity=None,occupied=0,preview=[])
+                         for wing,num,side in planned_addresses() if wing==data.get("wing")]}
     if route == "remove-profile":
         db.execute("BEGIN IMMEDIATE")
+        db.execute("DELETE FROM room_approvals WHERE id=?",(uid,))
         db.execute("DELETE FROM people WHERE id=?",(uid,))
         if notices_exist(db):
             db.execute("DELETE FROM room_removal_notices WHERE id=?",(uid,))
@@ -677,6 +736,8 @@ def api(db, route, data, user):
             raise Problem(400,"Выбери действие.")
         return activity(db,uid)
     if route == "birthday":
+        tag = None
+        share_room = False
         value = data.get("birthday")
         db.execute("BEGIN IMMEDIATE")
         if not db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone():
@@ -690,15 +751,37 @@ def api(db, route, data, user):
                 date(2000,int(value[3:]),int(value[:2]))
             except ValueError:
                 raise Problem(400,"Такой даты нет. Проверь день и месяц.")
-            db.execute("""INSERT INTO birthdays(id,day_month,share_room) VALUES(?,?,?)
-                          ON CONFLICT(id) DO UPDATE SET day_month=excluded.day_month, share_room=excluded.share_room""",
-                       (uid,value,int(data.get("shareRoom") is True)))
-        return {"birthday":value}
+            share_room = data.get("shareRoom") is True
+            tag = user.get("username") if data.get("shareTag") is True else None
+            if share_room:
+                saved = db.execute("SELECT wing,num,side FROM people WHERE id=?",(uid,)).fetchone()
+                if list(saved)!=data.get("address"):
+                    raise Problem(409,"Комната изменилась. Открой профиль заново.")
+            db.execute("""INSERT INTO birthdays(id,day_month,share_room,tag,chosen_at,choice_version)
+                          VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET
+                          day_month=excluded.day_month, share_room=excluded.share_room, tag=excluded.tag,
+                          chosen_at=excluded.chosen_at,choice_version=excluded.choice_version""",
+                       (uid,value,int(share_room),tag,int(time.time()),POLICY_VERSION))
+        return {"birthday":value,"shareRoom":bool(value and share_room),"shareTag":bool(value and tag)}
     if route == "agreements":
         return agreement_api(db, data, uid, tester)
-    if route in ("admin-list", "evict", "resolve-capacity"):
+    if route in ("admin-list", "evict", "resolve-capacity","approve-room"):
         if uid != ADMIN_TELEGRAM_ID:
             raise Problem(403, "Доступно только администратору.")
+        if route == "approve-room":
+            target = data.get("id")
+            if not REQUIRE_ROOM_APPROVAL or type(target) is not int or not 0 < target < 2**53 or target==uid:
+                raise Problem(400, "Проверь ID и режим подтверждения адреса.")
+            db.execute("BEGIN IMMEDIATE")
+            key = registration_key(db,address(data))
+            if data.get("revoke") is True:
+                revoked = db.execute("DELETE FROM room_approvals WHERE id=? AND (wing,num,side)=(?,?,?)", (target,*key))
+                if not revoked.rowcount:
+                    raise Problem(409, "Нет разрешения для этого ID и адреса.")
+            else:
+                db.execute("INSERT OR REPLACE INTO room_approvals VALUES(?,?,?,?,?)",
+                           (target,*key,int(time.time())+86400))
+            return {"ok":True}
         if route == "resolve-capacity":
             key = address(data)
             capacity = room_capacity(data)
@@ -721,7 +804,7 @@ def api(db, route, data, user):
                 raise Problem(409, "Жилец уже покинул эту комнату.")
             return {"ok": True}
         rows = db.execute("SELECT id,name,wing,num,side FROM people ORDER BY wing,num,side,name,id")
-        return {"people": [dict(row) for row in rows], "conflicts": conflicts(db)}
+        return {"people": [dict(row) for row in rows], "conflicts": conflicts(db),"approvals":REQUIRE_ROOM_APPROVAL}
     name = " ".join(filter(None, [user["first_name"], user.get("last_name")]))
     profile = (name, user.get("username"), user.get("photo_url"))
     if route in ("browse","residents"):
@@ -797,17 +880,16 @@ def api(db, route, data, user):
             if not registered and data.get("consent") != POLICY_VERSION:
                 raise Problem(400,"Для регистрации подтверди согласие на обработку данных.")
         wing, num, side = key
-        if num // 100 == 1 and wing in FIRST_FLOOR_LAST_BLOCK:
-            last = FIRST_FLOOR_LAST_BLOCK[wing]
-            if not 101 <= num <= last:
-                raise Problem(400, f"На первом этаже корпуса {wing} есть блоки с 101 по {last}.")
-        elif not (2 <= num // 100 <= 5 and 1 <= num % 100 <= 21):
-            raise Problem(400, "Выбери этаж со 2 по 5 и блок с 01 по 21, например 305.")
-        if is_single(wing,num):
-            # Keep the existing storage alias if this room already has registrations.
-            existing = db.execute("SELECT side FROM rooms WHERE wing=? AND num=? "
-                                  "ORDER BY side=? DESC, side LIMIT 1", (wing,num,side)).fetchone()
-            key = (wing,num,existing["side"] if existing else "a")
+        key = registration_key(db,key)
+        previous = db.execute("SELECT wing,num,side FROM people WHERE id=?", (uid,)).fetchone()
+        moving = not previous or tuple(previous) != key
+        if REQUIRE_ROOM_APPROVAL and moving and uid!=ADMIN_TELEGRAM_ID:
+            allowed = db.execute("""SELECT 1 FROM room_approvals WHERE id=? AND (wing,num,side)=(?,?,?)
+                                    AND expires>?""", (uid,*key,int(time.time()))).fetchone()
+            if not allowed:
+                raise Problem(403, f"Нужно подтверждение адреса. Напиши администратору. Твой ID — {uid}.")
+            if route=="join":
+                db.execute("DELETE FROM room_approvals WHERE id=?",(uid,))
         room = db.execute("SELECT capacity FROM rooms WHERE (wing,num,side)=(?,?,?)", key).fetchone()
         sizes = {r["capacity"] for r in room_reports(db, *key)}
         inherited = next(iter(sizes)) if len(sizes) == 1 else None
@@ -816,7 +898,7 @@ def api(db, route, data, user):
         if not room:
             capacity = room_capacity(data) if data.get("capacity") or inherited is None else inherited
             db.execute("INSERT INTO rooms VALUES (?,?,?,?)", (*key,capacity))
-        old_address = db.execute("SELECT wing,num,side FROM people WHERE id=?", (uid,)).fetchone()
+        old_address = previous
         if old_address and tuple(old_address) != key:
             if tuple(old_address)[:2]==key[:2]:
                 clear_activity(db,uid,"agreement")
@@ -828,6 +910,7 @@ def api(db, route, data, user):
             notify(db,uid,wing,num,None,"neighbor")
         if not registered:
             now = int(time.time())
+            db.execute("INSERT INTO activity(resident,kind,enabled) VALUES (?,'telegram',0)", (uid,))
             db.execute("INSERT INTO resident_privacy(id,last_open,consent_version,consent_at) VALUES (?,?,?,?)",
                        (uid,now,POLICY_VERSION,now))
     elif route == "resize":
@@ -839,17 +922,14 @@ def api(db, route, data, user):
         reports = room_reports(db,*key)
         if len({r["capacity"] for r in reports}) > 1:
             raise Problem(409, "Вместимость уточняет администратор.")
-        db.executemany("UPDATE rooms SET capacity=? WHERE wing=? AND num=? AND side=?",
-                       [(capacity,key[0],r["num"],key[2]) for r in reports])
+        db.execute("UPDATE rooms SET capacity=? WHERE wing=? AND num=? AND side=?", (capacity,*key))
 
     elif route != "state":
         raise Problem(404,"Страница не найдена.")
     if tester is not None:
         wing, num, side = tester["wing"], tester["num"], tester["side"]
-        room = db.execute("SELECT capacity FROM rooms WHERE (wing,num,side)=(?,?,?)",
-                          (wing,num,side)).fetchone()
         me = dict(id=uid, name=name, username=profile[1], photo=profile[2],
-                  wing=wing, num=num, side=side, capacity=room["capacity"] if room else None)
+                  wing=wing, num=num, side=side, capacity=None)
         return resident_state(db, uid, me, tester_id=uid)
     if registered and route in ("state","join"):
         db.execute("UPDATE resident_privacy SET last_open=? WHERE id=?",(int(time.time()),uid))
@@ -872,7 +952,7 @@ def api(db, route, data, user):
 def resident_state(db, uid, me, tester_id=None):
     wing, num, side = me["wing"], me["num"], me["side"]
     single = is_single(wing, num)
-    rows = db.execute("SELECT * FROM directory_people WHERE id!=? AND wing=? AND num/100=? ORDER BY name,id",
+    rows = [] if tester_id is not None else db.execute("SELECT * FROM directory_people WHERE id!=? AND wing=? AND num/100=? ORDER BY name,id",
                       (uid, wing, num//100))
     pending = {}
     count = {}
@@ -885,11 +965,15 @@ def resident_state(db, uid, me, tester_id=None):
         pending[scope] = sum(uid not in json.loads(item["votes"]) for item in active)
         total = db.execute("""SELECT count(*) FROM people WHERE wing=? AND num=?
                               AND (? IN ('block','single') OR side=?)""",(wing,num,area,side)).fetchone()[0]
+        if tester_id is not None:
+            total = 2
         progress[scope] = dict(done=agreement_progress(items,area,total) if topics else 0,
                                total=len(topics), started=len(active))
-    birthday = tester_id is None and db.execute("SELECT day_month,share_room FROM birthdays WHERE id=?", (uid,)).fetchone()
+    birthday = tester_id is None and db.execute(
+        "SELECT day_month,share_room AND choice_version IS NOT NULL,tag FROM birthdays WHERE id=?", (uid,)).fetchone()
     return dict(activity=activity(db,uid) if tester_id is None else {},
                 marketEnabled=MARKET_APPROVED and not DEMO and tester_id is None,
+                shareTag=bool(birthday and birthday[2] and birthday[2]==me["username"]),
                 shareRoom=bool(birthday and birthday[1]), birthday=birthday[0] if birthday else "", agreementCount=count, agreementPending=pending,
                 agreementProgress=progress,
                 me=dict(me,single=single), neighbors=[dict(row) for row in rows], tester=tester_id is not None)
@@ -901,7 +985,8 @@ def load_assets():
     assets = {
         "/"+name: ((root/name).read_bytes(), mime)
         for names,mime in [
-            (("app.js","market.js","map.js","agreements.js","bathroom.js","telegram-web-app.js"),"text/javascript"),
+            (("app.js","sky.js","market.js","map.js","agreements.js","bathroom.js","telegram-web-app.js"),"text/javascript"),
+            (("disk-day.webp","disk-night.webp"),"image/webp"),
             (("style.css","map.css","agreements.css","bathroom.css"),"text/css"),
         ]
         for name in names
@@ -917,6 +1002,7 @@ def load_assets():
         assets["/" + filename] = ((root/filename).read_bytes(), "font/woff2")
     assets["/fonts/OFL.txt"] = ((root/"fonts/OFL.txt").read_bytes(), "text/plain")
     assets["/consent"] = ((root/"consent.html").read_bytes(),"text/html")
+    assets["/rules"] = ((root/"rules.html").read_bytes(),"text/html")
     assets["/privacy"] = ((root/"privacy.html").read_bytes(),"text/html")
     assets["/"] = (page.encode(),"text/html")
     return assets
@@ -933,6 +1019,46 @@ STARTUP_EVENTS = {
     "state_timeout", "state_failed", "render_failed", "preview_ready", "ui_ready",
 }
 STARTUP_ID = re.compile(r"[0-9a-f]{12}")
+
+WEATHER_URL = ("https://api.open-meteo.com/v1/forecast?latitude=55.837&longitude=37.634"
+               "&current=temperature_2m,weather_code,cloud_cover&timeformat=unixtime")
+
+
+class CampusWeather:
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.retry_at = 0
+        self.sample = None
+
+    def read(self, now):
+        with urlopen(WEATHER_URL, timeout=3) as response:
+            data = json.loads(response.read(16384))["current"]
+        stamp, temp = data["time"], data["temperature_2m"]
+        code, cover = data["weather_code"], data["cloud_cover"]
+        if (type(stamp) is not int or not now-2700 < stamp <= now+300
+                or type(temp) not in (int,float) or not -70 <= temp <= 60
+                or type(code) is not int or not 0 <= code <= 99
+                or type(cover) not in (int,float) or not 0 <= cover <= 100):
+            raise ValueError("Invalid campus weather")
+        return dict(time=stamp, temperature=round(temp,1), code=code, clouds=round(cover))
+
+    def current(self):
+        if os.getenv("CAMPUS_WEATHER") == "0":
+            return {}
+        with self.lock:
+            now = int(time.time())
+            if now >= self.retry_at:
+                try:
+                    self.sample = self.read(now)
+                    self.retry_at = now + 900
+                except (OSError, ValueError, TypeError, KeyError, http.client.HTTPException):
+                    self.retry_at = now + 120
+            if self.sample and now < self.sample["time"] + 2700:
+                return self.sample
+            return {}
+
+
+campus_weather = CampusWeather()
 
 
 def log_startup(launch, event):
@@ -953,7 +1079,7 @@ class Handler(BaseHTTPRequestHandler):
         if mime == "application/json":
             body = json.dumps(body,ensure_ascii=False).encode()
         self.send_response(status)
-        self.send_header("Content-Type", mime if mime.startswith("font/") else mime+"; charset=utf-8")
+        self.send_header("Content-Type", mime if mime.startswith(("font/", "image/")) else mime+"; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control",cache)
         if compressed is not None:
@@ -968,6 +1094,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/config":
             return self.reply(200, {"demo":DEMO})
+        if path == "/weather":
+            return self.reply(200, campus_weather.current(), cache="no-store")
         if path not in ASSETS:
             return self.reply(404,{})
         body,mime = ASSETS[path]
@@ -1026,6 +1154,8 @@ class Handler(BaseHTTPRequestHandler):
 if __name__ == "__main__":
     if not DEMO and not TOKEN:
         raise SystemExit("Set BOT_TOKEN or use DEMO=1 for local preview")
+    if REQUIRE_ROOM_APPROVAL and not ADMIN_TELEGRAM_ID:
+        raise SystemExit("Set ADMIN_TELEGRAM_ID for room approval")
     setup()
     ResidentServer(("127.0.0.1" if DEMO else os.getenv("HOST","127.0.0.1"),
                          int(os.getenv("PORT","8787"))), Handler).serve_forever()

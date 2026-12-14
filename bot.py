@@ -84,10 +84,11 @@ def birthday_caption(people):
     for person in people:
         name = " ".join(person["name"].split())[:64] or "Сосед по Диску"
         line = f"<b>{html.escape(name)}</b>"
+        if person["username"] and person["tag"] == person["username"]:
+            line += " @" + html.escape(person["username"])
         if person["share_room"]:
-            if person["username"]:
-                line += " @" + html.escape(person["username"])
-            room = f"{person['wing']} · {person['num']}{person['side'] or ''}"
+            side = "" if server.is_single(person["wing"],person["num"]) else person["side"]
+            room = f"{person['wing']} · {person['num']}{side or ''}"
             line += "  —  " + html.escape(room)
         lines.append(line)
     lines += ["", "Пусть «зайду на пять минут» почаще заканчивается словами «ничего себе, уже светает». И пусть всегда будет к кому так зайти ❤️", "", "Обнимаем, соседи из Диска"]
@@ -100,7 +101,7 @@ def congratulate(db, now):
     today = now.strftime("%d.%m")
     extra = "29.02" if today == "28.02" and not calendar.isleap(now.year) else today
     args = (today,extra,now.year)
-    query = """SELECT id,name,username,wing,num,side,share_room
+    query = """SELECT id,name,username,wing,num,side,share_room AND choice_version IS NOT NULL AS share_room,tag
                FROM birthdays JOIN people USING(id)
                WHERE day_month IN (?,?) AND sent_year IS NOT ? ORDER BY id"""
     if not db.execute(query+" LIMIT 1",args).fetchone():
@@ -262,11 +263,10 @@ def run():
                              parse_mode="HTML",
                              text=("Открой «Мой профиль» → «День рождения», чтобы включить поздравления в группе «ЦУ в Диске» или удалить дату."
                                    if command == "/birthday" else "<b>Кто живёт рядом?</b> 👋\n\n"
-                                   "Выбери корпус, введи номер блока и выбери букву комнаты, если она есть. "
-                                   "Например, для <b>A · 302а</b> укажи корпус A, блок 302 и комнату a.\n\n"
-                                   "В разделе «Соседи» можно знакомиться и договариваться о быте. "
-                                   "В разделе «Комнаты» видно, кто где живёт. "
-                                   "На карте есть планы корпусов A, B и D."),
+                                   "Укажи свою комнату, чтобы найти соседей и договориться о быте.\n\n"
+                                   "Для <b>A · 302а</b> выбери A, введи 302 и отметь a.\n\n"
+                                   f'<a href="{html.escape(URL.rstrip("/") + "/rules")}">Правила и помощь</a> · '
+                                   f'<a href="{html.escape(URL.rstrip("/") + "/privacy")}">О данных</a>'),
                              reply_markup={"inline_keyboard":[[{"text":"Найти соседей","web_app":{"url":URL}}]]})
                     except HTTPError as err:
                         if err.code not in (400, 403):
