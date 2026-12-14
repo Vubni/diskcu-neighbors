@@ -359,76 +359,81 @@ dialog::backdrop {background:#1011168a}
 .blockCount {color:var(--muted);font-size:13px;font-weight:600;letter-spacing:0}
 #roomList .roomCard .chevron {margin-inline:2px 0}
 
-#adminPanel {margin-top:24px;border:1px solid var(--line);border-radius:16px;background:var(--field)}
-#adminPanel > summary {
-  display:flex;
-  align-items:center;
-  justify-content:space-between;
-  min-height:48px;
-  padding:12px 15px;
-  list-style:none;
-  border-radius:16px;
-  font-weight:700;
+/* Resident management */
+#adminPanel {margin-top:22px;scroll-margin-top:calc(10px + var(--top))}
+#adminPanel summary,.listingOptions summary {
+  display:flex;align-items:center;gap:11px;min-height:52px;list-style:none;font-weight:600
 }
-#adminPanel > summary::-webkit-details-marker {display:none}
-#adminPanel[open] > summary {border-radius:16px 16px 0 0;border-bottom:1px solid var(--line)}
-#adminPanel[open] > summary .chevron {transform:rotate(135deg)}
-@media (hover:hover) and (pointer:fine) { #adminPanel > summary:hover {background:var(--soft)} }
-#adminPanel > summary:focus-visible {outline:2px solid var(--action);outline-offset:2px}
-.adminBody {padding:14px}
-#adminStatus {margin:0 0 12px;color:var(--muted);font-size:13px}
-#adminStatus:empty,.adminFeedback:empty {display:none}
-.adminTabs {margin:0 0 18px}
-.adminTabs button {min-height:44px;font:inherit;font-size:13px;font-weight:650}
-#conflictsTitle {margin:0 0 4px;font-size:16px;letter-spacing:-.015em}
-#conflictsHint {margin:0 0 12px;color:var(--muted);font-size:13px}
-.adminConflict {min-width:0;margin:0;padding:14px 0;border:0;border-bottom:1px solid var(--line)}
-.adminConflict:last-child {padding-bottom:0;border-bottom:0}
-.adminConflict legend {float:left;width:100%;margin-bottom:8px;padding:0;font-size:13px;font-weight:700}
+#adminPanel summary::-webkit-details-marker,.listingOptions summary::-webkit-details-marker {display:none}
+#adminPanel summary svg,.listingOptions summary svg {flex:none;color:var(--action)}
+#adminPanel > summary {background:var(--field);border-radius:18px;padding:0 16px;min-height:56px;font-weight:670}
+#adminPanel summary .chevron {margin-left:auto;color:var(--muted)}
+#adminPanel details[open] > summary .chevron,#adminPanel[open] > summary .chevron {transform:rotate(135deg)}
+#adminPanel[open] > summary {background:transparent;padding-inline:0;font-size:19px;letter-spacing:-.03em}
+#adminStatus,#approvalStatus,.adminFeedback {margin:10px 0;color:var(--muted);font-size:14px}
+#adminStatus:empty,#approvalStatus:empty,.adminFeedback:empty {display:none}
+#approvalSection {background:var(--field);border-radius:16px;margin-bottom:12px;padding:0 14px}
+#approvalSection summary {font-size:15px}
+#approvalForm {padding:0 0 14px}
+#approvalForm .hint {font-size:13px;margin:0}
+#approvalForm .columns {grid-template-columns:1.15fr 1fr;gap:10px;margin:14px 0 12px}
+#approvalForm input {padding:0 10px;height:44px;font-size:16px}
+#approvalForm[inert] {opacity:.65}
+.approvalActions,#adminConfirm form,.adminCapacityActions {display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.approvalActions button,#adminConfirm button,.adminCapacityActions button,.removeResident {
+  display:flex;align-items:center;justify-content:center;gap:6px;min-height:46px;
+  padding:6px;border-radius:13px;font-size:14px;font-weight:630;line-height:1.25
+}
+.approvalActions button[value=allow],#adminConfirmAction {background:var(--ink);color:var(--field)}
+.approvalActions button[value=revoke],.adminCapacityActions button {background:var(--tint);color:var(--tint-ink)}
+#adminConfirm {background:var(--field)}
+#adminConfirm h2 {font-size:23px;margin-bottom:16px}
+#adminConfirmTarget {display:block;font-size:16px;line-height:1.4;overflow-wrap:anywhere;unicode-bidi:isolate}
+#adminConfirmText {font-size:15px;color:var(--muted);margin:7px 0 20px}
+#adminConfirm button[value=cancel] {background:var(--soft)}
+#adminConfirmAction.danger {background:#b0301b;color:white}
+.adminTabs {display:grid;grid-template-columns:1fr 1.3fr}
+.adminTabs button {display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px}
+.adminTabs .countBadge {padding:2px 6px;border-radius:20px;background:var(--paper);min-width:22px}
+.adminTabs .active .countBadge {color:var(--tint-ink);background:var(--tint)}
+#conflictsTitle {margin:0 0 6px;font-size:17px}
+#conflictsHint {margin:0 0 12px;font-size:14px}
+.adminConflict {background:var(--field);border-radius:18px;margin-bottom:10px;padding:15px}
+.adminConflict legend {float:left;width:100%;margin-bottom:12px;font-size:15px;font-weight:670}
 .adminReports {
-  clear:both;
-  display:grid;
-  grid-auto-flow:column;
-  grid-auto-columns:minmax(0,1fr);
-  margin:0 0 8px;
-  padding:8px 0;
-  border-radius:10px;
-  background:var(--soft);
+  clear:both;display:grid;grid-template-columns:repeat(auto-fit,minmax(54px,1fr));gap:8px;
+  background:var(--paper);border-radius:13px;margin:0 0 12px;padding:10px 0;text-align:center
 }
-.adminReports > div {padding:0 4px;text-align:center}
-.adminReports > div + div {border-left:1px solid var(--line)}
-.adminReports dt {color:var(--muted);font-size:12px}
-.adminReports dd {margin:2px 0 0;font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
-.adminCapacityActions {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.adminCapacityActions button {
-  min-height:44px;
-  padding:4px;
-  border:1px solid var(--line);
-  border-radius:10px;
-  background:var(--field);
-  color:var(--action);
-  font:inherit;
-  font-size:13px;
-  font-weight:650;
-  cursor:pointer;
-}
-@media (hover:hover) and (pointer:fine) { .adminCapacityActions button:hover {background:var(--soft)} }
-.adminCapacityActions button:disabled,.adminResident button:disabled {opacity:.55;cursor:wait}
-.adminFeedback {margin:8px 0 0;color:var(--muted);font-size:13px}
-#adminSearch {width:100%;margin:5px 0 6px}
-#adminSearch::placeholder {font-size:14px}
-.adminResident {
-  display:grid;
-  grid-template-columns:minmax(0,1fr) auto;
-  align-items:center;
-  gap:8px;
-  padding:7px 0;
-  border-bottom:1px solid var(--line);
-}
-.adminResident:last-child {border-bottom:0}
+.adminReports dt {color:var(--muted);font-size:13px}
+.adminReports dd {margin:1px 0 0;font-size:18px;font-weight:680;font-variant-numeric:tabular-nums}
+.adminCapacityActions {grid-template-columns:repeat(3,1fr)}
+.residentSearch {position:relative;display:flex;align-items:center;margin-bottom:10px}
+.residentSearch svg {position:absolute;left:14px;color:var(--muted);pointer-events:none}
+#adminSearch {width:100%;margin:0;height:46px;border:0;padding:0 12px 0 43px;font-weight:450;font-size:16px}
+#adminList {background:var(--field);border-radius:18px;padding-inline:13px}
+#adminList .empty {padding:22px 4px;margin:0}
+.adminResident {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:10px;padding:11px 0}
+.adminResident + .adminResident {border-top:1px solid var(--soft)}
+.adminResident .avatar {width:38px;height:38px;font-size:13px}
 .adminResident strong,.adminResident small {display:block;overflow-wrap:anywhere}
-.adminResident small {color:var(--muted);font-size:12px}
-.adminResident button {min-height:44px;margin:0}
+.adminResident strong {font-weight:640;font-size:16px;line-height:1.25;letter-spacing:-.015em}
+.adminResident small {color:var(--muted);font-size:13px;margin-top:3px}
+.removeResident {min-width:44px;min-height:44px;color:var(--action);background:var(--paper)}
+#roomPeople .removeResident {background:var(--field);padding:8px 14px;margin:0 0 16px auto}
+@media (hover:hover) and (pointer:fine) {
+  #adminPanel summary:hover {color:var(--action)}
+  .removeResident:hover {background:var(--tint)}
+  .adminCapacityActions button:hover,.approvalActions button:hover {filter:brightness(.93)}
+}
+@media(max-width:355px) {
+  .adminTabs button,.approvalActions button,.adminCapacityActions button {font-size:13px;gap:3px}
+  .adminCapacityActions,.approvalActions {gap:6px}
+  .adminResident {gap:8px}
+  .adminResident .avatar {width:32px;height:32px;font-size:12px}
+  .adminResident small {font-size:12px}
+  #adminConfirm {padding:17px}
+  #adminConfirm button {font-size:13px}
+}
 
 .hasBottomNav::after {
   content:""; position:fixed; z-index:7; inset:auto 0 0; height:calc(78px + var(--bottom));
@@ -537,11 +542,6 @@ dialog::backdrop {background:#1011168a}
 #pages .unread {position:relative}
 #pages .unread::after {content:"";position:absolute;top:6px;right:24%;background:var(--signal);width:8px;height:8px;border-radius:50%}
 #pages .unread[aria-current]::after {background:#191716}
-#handover {border-radius:16px;background:var(--field);padding:10px 15px}
-#handover summary {margin:-10px 0;display:flex;align-items:center;gap:10px;font-size:15px;font-weight:610;min-height:54px;list-style:none}
-#handover summary::-webkit-details-marker {display:none}
-#handover summary::after {content:"";width:7px;height:7px;border:solid currentColor;border-width:0 1.7px 1.7px 0;transform:rotate(45deg);margin-left:auto}
-#handover[open] summary::after {transform:rotate(225deg)}
 #activityCount:not(:empty) {border-radius:99px;background:var(--tint);color:var(--tint-ink);padding:1px 7px}
 #activityPanel label,#handover label:has(input[type=checkbox]) {display:flex;align-items:center;min-height:48px;gap:7px;font-weight:520}
 #activityPanel label {font-size:15px;gap:12px;border-top:1px solid var(--soft)}
@@ -565,48 +565,99 @@ dialog::backdrop {background:#1011168a}
 /* Marketplace */
 #openMarket {display:flex;align-items:center;gap:5px;border-radius:24px;padding:0 12px;background:var(--tint);color:var(--tint-ink);min-height:40px}
 @media(max-width:365px){#directory h2 {font-size:22px}#openMarket {padding:0 9px;font-size:13px}}
-#market .roomsTitle {margin-bottom:8px}
-#market .roomsTitle .link {min-height:44px;display:inline-flex;align-items:center;gap:4px;text-decoration:none}
-#marketTitle {outline:none}
-#draftNote {margin:-8px 0 16px}
-#listing {display:grid;grid-template-columns:minmax(0,1fr);gap:16px}
-#marketKinds span {font-size:15px;min-height:44px;height:auto;padding:7px 4px}
-#listing textarea {display:block;width:100%;margin-top:7px;border:1px solid var(--line);border-radius:14px;background:var(--field);padding:12px 14px;resize:vertical;font-size:16px;caret-color:var(--action)}
-#listing textarea::placeholder {font-weight:400;color:var(--muted)}
-#listing label,#listing input {display:block}
-#listing #handover label:has(input[type=checkbox]) {display:flex}
-#handover[open] {padding-bottom:14px}
-#handoverSummary {display:block;color:var(--muted);font-weight:480;font-size:13px}
-#handover:not([open]) #handoverSummary:not(:empty) {padding:2px 0 7px}
-#handover[open] #handoverSummary {display:none}
-#handover[open] summary {margin-bottom:0}
-#listing .descriptionLabel,.priceHeader,#photoUndo,#discardDialog form,#photoViewer>div {display:flex;align-items:center;justify-content:space-between;gap:8px}
-#descriptionCount {font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
-.priceHeader {min-height:44px;margin:-9px 0 -3px}
-#listing .priceMode {display:inline-flex;align-items:center;gap:4px;position:relative;min-height:44px;color:var(--action)}
-.priceMode select {position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;padding:0;cursor:pointer}
-.priceMode:has(:focus-visible) {outline:2px solid var(--action);outline-offset:1px;border-radius:8px}
-#amounts {display:flex;gap:8px}
-#listing .money {display:flex;align-items:center;gap:6px;flex:1;min-width:0;padding:0 13px;background:var(--field);border:1px solid var(--line);border-radius:14px;color:var(--muted);font-weight:520;font-size:16px}
-#listing .money input {flex:1;width:100%;min-width:0;height:47px;font-variant-numeric:tabular-nums;background:none;outline:none;border:none;margin:0;padding:0;color:var(--ink)}
-#listing .money:focus-within {outline:2px solid var(--action);outline-offset:2px}
-#listing .money:has([aria-invalid=true]),#listing #itemTitle[aria-invalid=true] {border-color:var(--action)}
-#listing .money span:empty {display:none}
-@media(max-width:380px){#amounts:has(#itemPriceMax:enabled){flex-direction:column}}
-#listing [role=alert]:not(:empty) {margin-top:8px;font-size:14px;color:var(--action)}
-#addPhotos {width:100%;display:flex;align-items:center;gap:10px;border:1px dashed var(--action);background:var(--tint);color:var(--tint-ink);padding:14px 16px;border-radius:16px;font-weight:620;font-size:15px;text-align:left}
-#addPhotos svg {flex:none}
-#addPhotos:disabled {background:var(--soft);color:var(--muted);border:1px solid transparent;opacity:1}
-#photoCount {margin-left:auto;font-variant-numeric:tabular-nums;text-align:right}
+.marketHead {display:flex;align-items:center;gap:11px;margin-bottom:16px}
+#marketBack {display:grid;place-items:center;flex:none;width:44px;height:44px;background:var(--field);border-radius:50%}
+#marketTitle {outline:none;font-size:clamp(23px,6.6vw,31px);margin:0}
+#marketTopic,#publishedPost {display:inline-flex;align-items:center;gap:4px;min-height:44px;text-decoration:none}
+#marketTopic {margin-left:auto;white-space:nowrap}
+#draftNote {margin:-4px 0 14px}
+#listing {display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+#marketKinds {padding:4px;border-radius:16px;background:var(--soft);gap:3px}
+#marketKinds span {font-size:15px;height:42px;border:0;border-radius:12px;background:none;color:var(--muted)}
+#marketKinds :checked+span {background:var(--field);color:var(--ink);box-shadow:var(--shadow)}
+#addPhotos {
+  width:100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:1fr 1fr;
+  column-gap:12px;padding:12px 16px 12px 12px;border-radius:20px;text-align:left;
+  color:var(--tint-ink);background:var(--tint)
+}
+.photoStack,.addMark {grid-row:1/3;align-self:center}
+.photoStack {width:clamp(68px,22vw,94px);height:auto}
+.addMark {grid-column:3;color:white;background:#b73919;box-sizing:content-box;padding:9px;border-radius:50%}
+#addPhotos span {align-self:end;font-size:17px;font-weight:680;letter-spacing:-.02em}
+#photoCount {font-weight:490;font-variant-numeric:tabular-nums;font-size:14px}
+#pictureTray:not(:empty)+#addPhotos {display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 14px;border-radius:14px}
+#pictureTray:not(:empty)+#addPhotos .photoStack,#addPhotos:disabled .addMark {display:none}
+#pictureTray:not(:empty)+#addPhotos .addMark {order:-1;background:none;color:currentColor;padding:0}
+#pictureTray:not(:empty)+#addPhotos span {align-self:center;font-size:15px}
+#pictureTray:not(:empty)+#addPhotos small {margin-left:auto}
+#addPhotos:disabled {background:var(--soft);color:var(--muted);opacity:1}
 #pictureTray {display:grid;grid-template-columns:repeat(auto-fill,minmax(86px,1fr));gap:7px;margin-bottom:10px}
 #pictureTray:empty,#album:empty,#postDescription:empty {display:none}
 #pictureTray>div {position:relative;aspect-ratio:1}
-#pictureTray button:first-child,#pictureTray img {display:block;width:100%;height:100%;object-fit:cover;border-radius:13px}
+#pictureTray button:first-child,#pictureTray img {display:block;width:100%;height:100%;object-fit:cover;border-radius:14px}
 #pictureTray button:first-child {position:absolute;inset:0}
-#pictureTray>div:first-child img {outline:3px solid var(--signal);outline-offset:-3px}
+.coverBadge {position:absolute;bottom:6px;left:6px;font-size:11px;font-weight:650;padding:3px 7px;background:#161616c9;color:white;border-radius:8px;pointer-events:none}
 #pictureTray button+button {display:grid;place-items:center;position:absolute;right:0;top:0;width:44px;height:44px;color:white}
 #pictureTray button+button svg {background:#151515ba;border-radius:50%;box-sizing:content-box;padding:6px}
-#photoHint {margin-top:8px}
+#photoHint {margin-top:7px;font-size:13px;text-align:center}
+.listingFields,.listingOptions {background:var(--field);border-radius:19px;padding:0 16px}
+.listingFields > * {padding:13px 0 9px}
+.listingFields > * + *,.listingOptions details+details {border-top:1px solid var(--soft)}
+.listingFields label,#handover label {display:block}
+.listingFields :is(input,textarea) {
+  display:block;width:100%;padding:0;margin:0;border:0;border-radius:0;background:transparent;
+  font-size:16px;font-weight:460;caret-color:var(--action);outline:none
+}
+.listingFields input {height:35px}
+.listingFields textarea {resize:vertical;line-height:1.45;margin:6px 0 3px}
+.listingFields :is(input,textarea)::placeholder {font-weight:400;color:var(--muted);opacity:1}
+.listingFields > :is(div,fieldset):focus-within > label,.listingFields > :focus-within #priceLabel {color:var(--action)}
+.listingFields :is(input,textarea):focus-visible {box-shadow:0 1.5px var(--action)}
+#listing .descriptionLabel,.priceHeader,#photoUndo,#discardDialog form,#photoViewer>div {display:flex;align-items:center;justify-content:space-between;gap:8px}
+#descriptionCount {font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums}
+.priceHeader {min-height:44px;margin:-11px 0 -5px}
+#listing .priceMode {display:inline-flex;align-items:center;gap:4px;position:relative;min-height:44px;color:var(--action);font-weight:570}
+.priceMode select {position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;padding:0;cursor:pointer}
+.priceMode:has(:focus-visible) {outline:2px solid var(--action);outline-offset:1px;border-radius:8px}
+#priceRow:has(#amounts[hidden]) {padding-bottom:9px}
+#amounts {display:flex;gap:16px;position:relative}
+#listing .money {display:flex;align-items:center;gap:6px;flex:1;min-width:0;color:var(--muted);font-weight:520;font-size:16px}
+#listing .money input {flex:1;font-variant-numeric:tabular-nums;font-weight:630}
+#listing .money span:empty {display:none}
+#listing [aria-invalid=true] {box-shadow:0 1.5px var(--action)}
+#listing [role=alert]:not(:empty) {margin:5px 0 2px;font-size:14px;color:var(--action)}
+.listingOptions summary {font-size:15px}
+.listingOptions summary::after {content:"";flex:none;width:7px;height:7px;border:solid var(--muted);border-width:0 1.7px 1.7px 0;transform:rotate(45deg);margin:0 3px 3px auto}
+.listingOptions [open] summary::after {transform:rotate(225deg);margin-bottom:-3px}
+.listingOptions details[open] {padding-bottom:15px}
+#handoverSummary {display:block;font-size:13px;font-weight:460;color:var(--muted)}
+#handoverSummary:not(:empty) {margin:2px 0 6px}
+#handover summary:has(#handoverSummary:not(:empty)) {padding-top:6px}
+#handover[open] #handoverSummary {display:none}
+#handover label:last-child {margin-top:6px}
+#marketHelp p {font-size:14px;color:var(--muted)}
+#marketHelp p+p {margin-top:8px}
+@media(max-width:365px) {
+  .marketHead {gap:7px}
+  #marketTopic {font-size:13px;gap:1px}
+  #addPhotos {column-gap:8px;padding:12px}
+  #addPhotos span {font-size:15px}
+  #photoCount {font-size:13px}
+  .addMark {padding:7px}
+  .listingFields,.listingOptions {padding:0 13px}
+  .listingOptions summary {font-size:14px;gap:8px}
+  #listing .priceMode {font-size:13px}
+  #amounts:has(#itemPriceMax:enabled) {flex-direction:column;gap:5px}
+}
+@media(max-height:740px) {
+  #listing {gap:10px}
+  #market {padding-top:0}
+  .marketHead {margin-bottom:10px}
+  #addPhotos {padding-block:8px}
+  .photoStack {width:64px}
+  .listingFields > * {padding-block:10px 6px}
+  .listingOptions summary {min-height:48px}
+}
 #photoUndo {font-size:14px}
 #discardListing {color:var(--muted);justify-self:center;margin-top:-10px}
 #discardDialog h3 {margin-top:0}
@@ -633,10 +684,11 @@ dialog::backdrop {background:#1011168a}
 [data-theme=dark] :is(#postContact,#postKind) {color:#70bef5}
 #postKind {margin-top:12px}
 #postNotice {margin:16px 0 6px}
-#editListing {min-height:44px}
+#editListing {display:block;margin:4px auto 0}
+#publish {margin-top:14px}
 @media(hover:hover) and (pointer:fine) {
   #market .link:hover,.priceMode:hover {text-decoration:underline;text-underline-offset:3px}
-  #addPhotos:enabled:hover {border-style:solid}
+  #addPhotos:enabled:hover,#marketBack:hover {box-shadow:inset 0 0 0 1px var(--action)}
 }
 #list {margin-bottom:16px}
 #directory #agreementEntry.firstAgreement:not(.awaitingResponse) {background:var(--field);color:var(--ink);border-radius:18px 18px 0 0;margin:0;padding:14px 16px;gap:12px;position:relative}
@@ -673,10 +725,6 @@ dialog::backdrop {background:#1011168a}
 #birthdayForm .birthdayOption {display:flex;align-items:center;gap:10px;font-weight:510;min-height:44px}
 #birthdayDate {margin-bottom:8px}
 #birthdayPreview {font-size:14px;line-height:1.4;margin:8px 0 16px;padding:12px;background:var(--soft);border-radius:12px}
-#marketHelp {margin:0 0 15px;color:var(--muted);font-size:14px}
-#marketHelp summary {font-weight:620;line-height:44px;color:var(--action)}
-#marketHelp p+p {margin-top:8px}
-#publishedPost {padding-block:12px}
 #list:has(.empty) {margin-bottom:12px}
 @media(max-width:355px){
   header {gap:5px}

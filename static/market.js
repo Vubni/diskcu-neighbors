@@ -43,7 +43,8 @@
     form.hidden=on;
     preview.hidden=!on;
     $('marketTitle').textContent=on?'Предпросмотр':'Барахолка';
-    $('marketBack').querySelector('span').textContent=on?'Изменить':'К соседям';
+    $('marketBack').setAttribute('aria-label',on?'Изменить объявление':'К соседям');
+    $('marketTopic').hidden=on;
     $('draftNote').hidden=on || !!state.marketEnabled;
     window.scrollTo(0,on?0:formScroll);
     focus(on || !formScroll?$('marketTitle'):$('showListing'));
@@ -94,7 +95,7 @@
     }
     showPrice();
     updateDraft();
-    $('itemDescription').placeholder=kind()==='Куплю'?'Какая модель и состояние подойдут':'Состояние, размеры, что в комплекте';
+    $('itemDescription').placeholder=kind()==='Куплю'?'Какая модель и состояние подойдут':'Состояние, размеры, комплектация';
   };
   mode.onchange=()=>{
     const item=prices[kind()];
@@ -233,13 +234,20 @@
         $('photoError').textContent='';
         drawPhotos(Math.min(i,photos.length-1));
       };
-      tile.append(cover,remove);tray.append(tile);
+      tile.append(cover,remove);
+      if(!i){
+        const badge=document.createElement('span');
+        badge.className='coverBadge';
+        badge.textContent='Обложка';
+        tile.append(badge);
+      }
+      tray.append(tile);
     });
     $('photoHint').hidden=photos.length<2;
     $('photoUndo').hidden=!removed;
     $('addPhotos').disabled=photos.length===10 || loading;
     $('addPhotos').querySelector('span').textContent=photos.length===10?'Альбом заполнен':photos.length?'Добавить ещё':'Добавить фото';
-    $('photoCount').textContent=photos.length?photos.length+' / 10':'До 10';
+    $('photoCount').textContent=photos.length?photos.length+' / 10':'До 10 снимков';
     updateDraft();
     if(selected!==undefined)focus(tray.children[selected]?.firstElementChild||$('addPhotos'));
   }
@@ -368,7 +376,7 @@
       $('marketTitle').textContent='Опубликовано';
       $('publish').hidden=true;
       clearDraft();
-      $('marketBack').querySelector('span').textContent='К соседям';
+      $('marketBack').setAttribute('aria-label','К соседям');
       $('editListing').textContent='Новое объявление';
     }catch(error){$('postNotice').textContent=error.message;}
     finally{

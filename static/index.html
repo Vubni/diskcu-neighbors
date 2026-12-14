@@ -19,7 +19,7 @@
 <body><main><header><svg class="logo" aria-hidden="true" viewBox="0 0 52 54" fill="currentColor">
 <path d="M.5 9 18.5.5 35 7.3 17 16zM17.8 17.4 35.4 9v1.7L51 17l-19.5 9.3-13.7-5.8z"/>
 <path fill-rule="evenodd" d="M0 10.8 16 17.6v30L0 40.7ZM4.3 18v7.1l6 2.5v-7zM17.6 22 31.4 27.8 51.7 18v22.7L28.3 53 17.6 48.5ZM22.2 33.4v7.1l5.8 2.5v-7z"/>
-<path fill="var(--signal)" d="M42 28 48.2 24.9v7L42 35Z"/></svg><strong>соседи<span>.</span></strong><small>Диск</small><div class="themeRail" role="group" aria-label="Тема оформления"><button type="button" data-mode="auto" aria-label="Как в Telegram или системе" title="Автоматическая тема"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18Z" fill="currentColor"/></svg></button><button type="button" data-mode="light" title="Светлая тема" aria-label="Светлая тема"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button><button type="button" data-mode="dark" title="Тёмная тема" aria-label="Тёмная тема"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20.9 13.4A9.1 9.1 0 0 1 10.6 3.1a9.1 9.1 0 1 0 10.3 10.3Z"/></svg></button></div></header>
+<path fill="var(--signal)" d="M42 28 48.2 24.9v7L42 35Z"/></svg><strong>соседи<span>.</span></strong><small>Диск</small><div class="themeRail" role="group" aria-label="Тема оформления"><button type="button" data-mode="light" title="Светлая тема" aria-label="Светлая тема"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg></button><button type="button" data-mode="dark" title="Тёмная тема" aria-label="Тёмная тема"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M20.9 13.4A9.1 9.1 0 0 1 10.6 3.1a9.1 9.1 0 1 0 10.3 10.3Z"/></svg></button></div></header>
 
 <section class="hero">
 <svg class="diskSky" viewBox="0 0 176 176" aria-hidden="true">
@@ -112,61 +112,92 @@
 <button type="button" id="bathEntry" hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M2 12h20M4 12V6a3 3 0 0 1 6 0M3 12q0 8 6 8h6q6 0 6-8M7 20v2M17 20v2"/></svg>Ванная<span>Расписание</span></button>
 </section>
 <section id="market" class="page" hidden>
-<div class="roomsTitle">
-  <button class="link" id="marketBack"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 5-7 7 7 7"/></svg><span>К соседям</span></button>
-  <a class="link" id="marketTopic" href="https://t.me/c/4313254279/11146/18545" target="_blank" rel="noopener">Открыть топик <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
+<div class="marketHead">
+  <button type="button" id="marketBack" aria-label="К соседям"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 6-6 6 6 6"/></svg></button>
+  <h2 id="marketTitle" tabindex="-1">Барахолка</h2>
+  <a class="link" id="marketTopic" href="https://t.me/c/4313254279/11146/18545" target="_blank" rel="noopener" aria-label="Открыть барахолку в Telegram">В Telegram <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
 </div>
-<h2 id="marketTitle" tabindex="-1">Барахолка</h2>
 <p id="draftNote" class="hint" hidden>Только предпросмотр. Отправка отключена.</p>
-<details id="marketHelp"><summary>Правила объявлений</summary>
-<p>Размещай свои вещи и запросы. Без спама, рекламы, запрещённых товаров и чужих данных. Учитывай правила группы и ограничения кампуса.</p>
-<p>Чтобы снять пост или пожаловаться, отправь <a target="_blank" rel="noopener" href="https://t.me/egor_vubni">администратору</a> ссылку на сообщение. <a href="/rules#market" target="_blank" rel="noopener">Подробнее</a></p></details>
 <form id="listing" novalidate>
   <fieldset><legend class="mapScreenReader">Объявление</legend><div class="choices" id="marketKinds"></div></fieldset>
   <div id="pictures">
     <div id="pictureTray"></div>
-    <button type="button" id="addPhotos"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg><span>Добавить фото</span><small id="photoCount" role="status">До 10</small></button>
+    <button type="button" id="addPhotos">
+      <svg class="photoStack" width="94" height="80" viewBox="0 0 94 80" fill="none" aria-hidden="true">
+        <g transform="rotate(-13 34 44)">
+          <rect x="9" y="12" width="52" height="59" rx="6" fill="#fcfcf5"/>
+          <rect x="13" y="16" width="44" height="44" rx="3" fill="#9dd4dd"/>
+          <circle cx="24" cy="26" r="5" fill="#ffefad"/>
+          <path d="M13 44 31 30 55 56v4H16q-3 0-3-3Z" fill="#327464"/>
+          <path d="M13 53 33 41l12 19H16q-3 0-3-3Z" fill="#17544c"/>
+        </g>
+        <g transform="rotate(10 57 40)">
+          <rect x="26" y="8" width="57" height="64" rx="6" fill="#502319" opacity=".14"/>
+          <rect x="28" y="6" width="57" height="64" rx="6" fill="#fffdf8"/>
+          <rect x="32" y="10" width="49" height="49" rx="3.5" fill="#ffc48b"/>
+          <ellipse cx="57" cy="53" rx="18" ry="2.2" fill="#b8481a" opacity=".4"/>
+          <path d="m52 51-6-14 16-14" stroke="#432e2b" stroke-width="3" stroke-linejoin="round"/>
+          <circle cx="46" cy="37" r="3" fill="#aa2c14"/>
+          <path d="M42 54c0-7 21-7 21 0Z" fill="#bd3218"/>
+          <g transform="rotate(-33 63 28)">
+            <path d="M60 19v-3h6v4" stroke="#882b1b" stroke-width="2.5"/>
+            <path d="M51 32q1-14 12-14t12 14Z" fill="#fb5027"/>
+            <ellipse cx="63" cy="32" rx="12" ry="2.5" fill="#a82d1b"/>
+            <path d="M59 32a4 4 0 0 0 8 0" fill="#fff6bb"/>
+          </g>
+        </g>
+      </svg>
+      <span>Добавить фото</span><small id="photoCount" role="status">До 10 снимков</small><svg aria-hidden="true" class="addMark" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></svg>
+    </button>
     <input hidden id="photos" type="file" accept="image/*" multiple>
-    <p class="hint" id="photoHint" hidden>Нажми на фото, чтобы сделать его первым.</p>
+    <p class="hint" id="photoHint" hidden>Коснись фото, чтобы сменить обложку.</p>
     <p role="alert" id="photoError"></p>
     <div id="photoUndo" hidden><span role="status">Фото удалено</span><button class="link" type="button">Вернуть</button></div>
   </div>
-  <div>
-    <label for="itemTitle">Название</label>
-    <input id="itemTitle" maxlength="60" required placeholder="Например, настольная лампа" aria-describedby="titleError" enterkeyhint="next">
-    <p id="titleError" role="alert"></p>
-  </div>
-  <fieldset id="priceRow">
-    <legend class="mapScreenReader">Стоимость в рублях</legend>
-    <div class="priceHeader">
-      <label id="priceLabel" for="itemPrice">Цена</label>
-      <label class="priceMode">
-        <span id="modeText" aria-hidden="true"></span>
-        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg>
-        <select id="priceMode" aria-label="Вариант цены">
-          <option value="exact">Точная сумма</option>
-          <option value="from">От</option>
-          <option value="to">До</option>
-          <option value="range">Диапазон</option>
-          <option value="bargain">С торгом</option>
-          <option value="negotiable">По договорённости</option>
-        </select>
-      </label>
+  <div class="listingFields">
+    <div>
+      <label for="itemTitle">Название</label>
+      <input id="itemTitle" maxlength="60" required placeholder="Например, настольная лампа" aria-describedby="titleError" enterkeyhint="next">
+      <p id="titleError" role="alert"></p>
     </div>
-    <div id="amounts">
-      <label class="money"><span id="pricePrefix" aria-hidden="true"></span><input id="itemPrice" inputmode="numeric" autocomplete="off" placeholder="700" aria-describedby="priceError" enterkeyhint="next"><span aria-hidden="true">₽</span></label>
-      <label class="money" hidden><span aria-hidden="true">До</span><input id="itemPriceMax" aria-label="До, ₽" inputmode="numeric" autocomplete="off" placeholder="1 500" aria-describedby="priceError" enterkeyhint="next"><span aria-hidden="true">₽</span></label>
+    <fieldset id="priceRow">
+      <legend class="mapScreenReader">Стоимость в рублях</legend>
+      <div class="priceHeader">
+        <label id="priceLabel" for="itemPrice">Цена</label>
+        <label class="priceMode">
+          <span id="modeText" aria-hidden="true"></span>
+          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 9 7 7 7-7"/></svg>
+          <select id="priceMode" aria-label="Вариант цены">
+            <option value="exact">Точная сумма</option>
+            <option value="from">От</option>
+            <option value="to">До</option>
+            <option value="range">Диапазон</option>
+            <option value="bargain">С торгом</option>
+            <option value="negotiable">По договорённости</option>
+          </select>
+        </label>
+      </div>
+      <div id="amounts">
+        <label class="money"><span id="pricePrefix" aria-hidden="true"></span><input id="itemPrice" inputmode="numeric" autocomplete="off" placeholder="700" aria-describedby="priceError" enterkeyhint="next"><span aria-hidden="true">₽</span></label>
+        <label class="money" hidden><span aria-hidden="true">До</span><input id="itemPriceMax" aria-label="До, ₽" inputmode="numeric" autocomplete="off" placeholder="1 500" aria-describedby="priceError" enterkeyhint="next"><span aria-hidden="true">₽</span></label>
+      </div>
+      <p id="priceError" role="alert"></p>
+    </fieldset>
+    <div>
+      <label class="descriptionLabel" for="itemDescription">Описание <small id="descriptionCount"></small></label>
+      <textarea id="itemDescription" maxlength="300" rows="2" placeholder="Состояние, размеры, комплектация"></textarea>
     </div>
-    <p id="priceError" role="alert"></p>
-  </fieldset>
-  <div>
-    <label class="descriptionLabel" for="itemDescription">Описание <small id="descriptionCount"></small></label>
-    <textarea id="itemDescription" maxlength="300" rows="3" placeholder="Состояние, размеры, что в комплекте"></textarea>
   </div>
-  <details id="handover"><summary><span>Где и когда встретиться<small id="handoverSummary"></small></span></summary>
-    <label><input id="showWing" type="checkbox">Показать мой корпус <span id="itemWing"></span></label>
-    <label>Время<input id="itemWhen" maxlength="50" placeholder="Сегодня после 18:00"></label>
-  </details>
+  <div class="listingOptions">
+    <details id="handover"><summary><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></svg><span>Место и время встречи<small id="handoverSummary"></small></span></summary>
+      <label><input id="showWing" type="checkbox">Показать мой корпус <span id="itemWing"></span></label>
+      <label>Время<input id="itemWhen" maxlength="50" placeholder="Сегодня после 18:00"></label>
+    </details>
+    <details id="marketHelp"><summary><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.4"/></svg>Правила объявлений</summary>
+      <p>Размещай свои вещи и запросы. Без спама, рекламы, запрещённых товаров и чужих данных. Учитывай правила группы и ограничения кампуса.</p>
+      <p>Чтобы снять пост или пожаловаться, отправь <a target="_blank" rel="noopener" href="https://t.me/egor_vubni">администратору</a> ссылку на сообщение. <a href="/rules#market" target="_blank" rel="noopener">Подробнее</a></p>
+    </details>
+  </div>
   <button class="primary" id="showListing">Предпросмотр <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button>
   <button class="link" type="button" hidden id="discardListing">Очистить черновик</button>
 </form>
@@ -176,9 +207,9 @@
     <div class="caption"><strong id="postHeading"></strong><p id="postDescription" dir="auto"></p>
     <div id="postPlace"></div><div>💬 <span id="postContact"></span></div><p id="postKind"></p></div>
   </article>
-  <a class="link" id="publishedPost" hidden target="_blank" rel="noopener">Открыть объявление</a>
+  <a class="link" id="publishedPost" hidden target="_blank" rel="noopener">Открыть объявление <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 18 6M6 6h12v12"/></svg></a>
   <p id="postNotice" class="hint" role="status"></p>
-  <button class="primary" id="publish" hidden>Опубликовать в «Барахолке»</button>
+  <button class="primary" id="publish" hidden>Опубликовать в «Барахолке»<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3 3 10l7 3 3 8 8-18ZM10 13l5-5"/></svg></button>
   <button class="link" id="editListing">Изменить объявление</button>
 </div>
 <dialog id="discardDialog" aria-labelledby="discardTitle">
@@ -322,34 +353,46 @@
 <form method="dialog"><button class="link">Закрыть</button></form></dialog>
 <section id="roomPage" class="page" hidden><button class="link" id="backRoom">← К комнатам</button><h2 id="roomTitle"></h2><p id="roomMeta" aria-live="polite"></p><button class="link" id="roomOnMap" hidden>Показать на карте</button><button class="capacityButton" data-resize id="roomResize" type="button" hidden>Изменить вместимость <span class="chevron" aria-hidden="true"></span></button><div id="roomPeople"></div></section>
 <details id="adminPanel" hidden>
-<summary>Управление жильцами <span class="chevron" aria-hidden="true"></span></summary>
+<summary><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="7" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2M16 4q6 3 0 7m2 3q4 1 4 7"/></svg>Управление жильцами <span class="chevron" aria-hidden="true"></span></summary>
 <div class="adminBody">
 <p id="adminStatus" role="status"></p><button class="link" id="adminRetry" type="button" hidden>Повторить загрузку</button>
 <div id="adminSections" hidden>
-<form id="approvalForm" hidden>
-<h3>Подтверждение адреса</h3>
-<p class="hint">Проверь проживание до выдачи разрешения. Оно действует один раз в течение суток и заменяет предыдущее для этого ID.</p>
+<details id="approvalSection" hidden>
+<summary><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="15" r="5"/><path d="M12 12 21 3m-2 2 2 2m-5 1 2 2"/></svg>Доступ по адресу<span class="chevron" aria-hidden="true"></span></summary>
+<form id="approvalForm">
+<p class="hint">Проверь адрес жильца. Разрешение действует один раз в течение суток.</p>
 <div class="columns"><label>Telegram ID<input type="text" inputmode="numeric" id="approvalId" pattern="[0-9]+" required></label>
 <label>Адрес<input type="text" id="approvalAddress" placeholder="A · 302a" required></label></div>
-<button class="primary" type="submit" value="allow">Разрешить регистрацию</button>
-<button class="link" type="submit" value="revoke">Отозвать разрешение</button>
-<p id="approvalStatus" role="status"></p></form>
+<div class="approvalActions">
+<button type="submit" value="allow"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 4 4 10-10"/></svg>Разрешить</button>
+<button type="submit" value="revoke"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></svg>Отозвать</button>
+</div>
+<p id="approvalStatus" role="status"></p></form></details>
 <div class="tabs adminTabs" role="group" aria-label="Разделы управления">
-<button id="adminConflictsTab" type="button" aria-controls="capacityConflicts"></button>
 <button id="adminResidentsTab" type="button" aria-controls="adminResidents"></button>
+<button id="adminConflictsTab" type="button" aria-controls="capacityConflicts"></button>
 </div>
 <section id="capacityConflicts" aria-labelledby="conflictsTitle">
-<h3 id="conflictsTitle">Расхождения во вместимости</h3>
-<p id="conflictsHint" class="hint">Занято / мест. Выбранная вместимость применится ко всем комнатам в карточке.</p>
+<h3 id="conflictsTitle">Вместимость комнат</h3>
+<p id="conflictsHint" class="hint">Указано, сколько мест занято. Выбери вместимость для всех комнат в строке.</p>
 <div id="conflictList"></div>
 </section>
 <section id="adminResidents" hidden>
-<label for="adminSearch">Поиск жильца</label><input type="search" id="adminSearch" placeholder="Имя, ID или комната">
+<label class="residentSearch"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg><input type="search" id="adminSearch" aria-label="Поиск жильца" placeholder="Имя, ID или комната" autocomplete="off"></label>
 <div id="adminList"></div>
 </section>
 </div>
 </div>
 </details>
+<dialog id="adminConfirm" aria-labelledby="adminConfirmTitle" aria-describedby="adminConfirmTarget adminConfirmText">
+  <h2 id="adminConfirmTitle"></h2>
+  <strong id="adminConfirmTarget" dir="auto"></strong>
+  <p id="adminConfirmText"></p>
+  <form method="dialog">
+    <button value="cancel" autofocus>Отмена</button>
+    <button value="confirm" id="adminConfirmAction"></button>
+  </form>
+</dialog>
 <dialog id="deletePrivacy" aria-labelledby="deleteTitle"><h2 id="deleteTitle">Удалить профиль?</h2><p>Ты исчезнешь из каталога. Отметки ванной и дата рождения удалятся. Голоса в комнате и блоке сбросятся, общие тексты останутся у соседей. Публикации в Telegram сохранятся.</p><p id="deleteError" role="status"></p><form method="dialog"><button class="link">Отмена</button></form><button type="button" class="primary" id="confirmRemoval">Удалить мой профиль</button></dialog>
 <dialog id="capacityDialog" aria-labelledby="capacityTitle">
 <form id="resizeForm">
