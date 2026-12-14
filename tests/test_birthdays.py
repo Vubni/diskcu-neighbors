@@ -1,3 +1,4 @@
+import io
 import os
 import sys
 import tempfile
@@ -93,6 +94,7 @@ class BirthdayTest(unittest.TestCase):
         telegram.return_value=dict(id=-123,type="supergroup",is_forum=True)
         with self.db:
             self.db.execute("INSERT INTO birthdays(id,day_month,share_room) VALUES(1,'12.12',1)")
+            self.db.execute("INSERT INTO birthday_candidates VALUES(1,'12.12','sheet',1)")
         self.assertFalse(self.api(1,"state")["shareRoom"])
         with self.assertRaises(server.Problem):
             self.api(1,"birthday",birthday="12.12",shareRoom=True)
@@ -108,6 +110,108 @@ class BirthdayTest(unittest.TestCase):
         second=telegram.call_args_list[-1].kwargs["caption"]
         self.assertIn("A · 305a",second)
         self.assertNotIn("@test_user",second)
+
+    @patch.object(bot,"call")
+    @patch.object(bot,"FLOOD_CHAT_ID",-123)
+    def test_require_linked_source_or_confirmation(self,telegram):
+        telegram.return_value=dict(id=-123,type="supergroup",is_forum=True)
+        now=datetime(2026,12,12)
+        with self.db:
+            self.db.executemany("INSERT INTO birthdays(id,day_month) VALUES(?,'12.12')",[(1,),(2,)])
+            self.db.execute("INSERT INTO birthday_candidates VALUES(2,'13.12','telegram',1)")
+        bot.congratulate(self.db,now)
+        telegram.assert_not_called()
+        self.assertIsNone(self.api(1,"state")["birthdaySource"])
+        with self.db:
+            self.db.execute("UPDATE birthday_candidates SET day_month='12.12'")
+        self.assertEqual(self.api(2,"state")["birthdaySource"],"telegram")
+        bot.congratulate(self.db,now)
+        caption=telegram.call_args.kwargs["caption"]
+        self.assertIn('href="tg://user?id=2"',caption)
+        self.assertNotIn('id=1',caption)
+        self.assertTrue(caption.endswith("\n/egor_s_dr"))
+        self.api(1,"birthday",birthday="12.12")
+        self.assertEqual(self.api(1,"state")["birthdaySource"],"profile")
+        bot.congratulate(self.db,now)
+        self.assertIn('href="tg://user?id=1"',telegram.call_args.kwargs["caption"])
+        self.api(2,"birthday",birthday="")
+        self.assertIsNone(self.db.execute("SELECT * FROM birthday_candidates").fetchone())
+
+    def test_commands_in_caption_order(self):
+        people=[dict(id=i,name=name,username=None,tag=None,share_room=False)
+                for i,name in enumerate(["🎉 Егор Иванов","Маша","Егор","Юля","✨","Ш"*54],1)]
+        caption=bot.birthday_caption(people)
+        commands=caption.split("\n\n")[-1].splitlines()
+        self.assertEqual(commands[:5],["/egor_s_dr","/masha_s_dr","/egor_2_s_dr","/yulya_s_dr","/sosed_s_dr"])
+        for command in commands:
+            self.assertRegex(command,r"^/[a-z0-9_]{1,32}$")
+
+    @patch.object(bot,"call")
+    @patch.object(bot,"FLOOD_CHAT_ID",-123)
+    def test_long_captions_split_without_duplicates(self,telegram):
+        telegram.return_value=dict(id=-123,type="supergroup",is_forum=True)
+        with self.db:
+            for uid in range(3,10):
+                self.db.execute("INSERT INTO people(id,name,wing,num,side) VALUES(?,?,'A',305,'a')",
+                                (uid,"Егор "+"🎂&"*29))
+                self.db.execute("INSERT INTO birthdays(id,day_month) VALUES(?,'12.12')",(uid,))
+                self.db.execute("INSERT INTO birthday_candidates VALUES(?,'12.12','sheet',1)",(uid,))
+        for _ in range(9):
+            bot.congratulate(self.db,datetime(2026,12,12))
+        captions=[c.kwargs["caption"] for c in telegram.call_args_list if c.args[0]=="sendPhoto"]
+        self.assertGreater(len(captions),1)
+        for uid in range(3,10):
+            self.assertEqual(sum(f'tg://user?id={uid}"' in caption for caption in captions),1)
+        for caption in captions:
+            self.assertLessEqual(len(caption.encode("utf-16-le")),2048)
+            self.assertEqual(caption.count("tg://user"),caption.count("_s_dr"))
+
+    @patch.object(bot,"call")
+    @patch.object(bot,"FLOOD_CHAT_ID",-123)
+    def test_avatar_only_by_choice_and_cancel_during_render(self,telegram):
+        telegram.return_value=dict(id=-123,type="supergroup",is_forum=True)
+        for uid in (1,2):
+            self.api(uid,"birthday",birthday="12.12",sharePhoto=uid==1)
+            self.assertEqual(self.api(uid,"state")["sharePhoto"],uid==1)
+        now=datetime(2026,12,12)
+        def cancel(uid):
+            self.api(uid,"birthday",birthday="")
+        with patch.object(bot,"birthday_avatar",side_effect=cancel) as avatar:
+            bot.congratulate(self.db,now)
+            avatar.assert_called_once_with(1)
+        self.assertEqual(telegram.call_count,1)
+        self.api(1,"birthday",birthday="12.12",sharePhoto=True)
+        with patch.object(bot,"birthday_avatar",side_effect=TimeoutError) as avatar:
+            bot.congratulate(self.db,now)
+            avatar.assert_called_once_with(1)
+        self.assertTrue(telegram.call_args.kwargs["uploads"]["card"].startswith(b"\x89PNG"))
+        self.assertIn("/egor_2_s_dr",telegram.call_args.kwargs["caption"])
+
+    def test_render_avatars_and_telegram_download(self):
+        from PIL import Image
+        jpeg=io.BytesIO()
+        Image.new("RGB",(640,360),"#1144ee").save(jpeg,"JPEG")
+        responses=[io.BytesIO(b'{"result":{"photos":[[{"width":640,"file_id":"x"}]]}}'),
+                   io.BytesIO(b'{"result":{"file_path":"photos/file_2.jpg"}}'),jpeg]
+        jpeg.seek(0)
+        with patch.object(bot,"urlopen",side_effect=responses) as requests:
+            data=bot.birthday_card([dict(id=1,name="Егор",share_photo=True),dict(id=2,name="Маша",share_photo=False)])
+        self.assertEqual(requests.call_count,3)
+        with Image.open(io.BytesIO(data)) as card, Image.open(bot.SKY_PATH) as background:
+            self.assertEqual(card.size,background.size)
+            self.assertGreater(card.getpixel(bot.BALLOONS[2][1][0])[2],230)
+            self.assertEqual(card.getpixel((768,800)),background.getpixel((768,800)))
+        with patch.object(bot,"birthday_avatar",return_value=b"not an image"):
+            self.assertEqual(bot.birthday_card([dict(id=1,name="Егор",share_photo=True)]),
+                             bot.birthday_card([dict(id=1,name="Егор",share_photo=False)]))
+
+    def test_balloon_layouts(self):
+        for count,(radius,centers) in bot.BALLOONS.items():
+            self.assertEqual(count,len(centers))
+            for i,(x,y) in enumerate(centers):
+                self.assertTrue(radius<x<1536-radius and radius<y<650-radius)
+                for a,b in centers[:i]:
+                    self.assertGreater((x-a)**2+(y-b)**2,(2*radius)**2)
 
     @patch.object(bot,"call")
     def test_only_configured_forum(self,telegram):

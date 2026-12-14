@@ -277,12 +277,15 @@
 <p id="activityError" role="alert"></p></details>
 <details id="birthdayPanel" hidden>
 <summary class="profileRow"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 20v-9h18v9zM2 20h20M6 11V8m6 3V8m6 3V8M6 5V3m6 2V3m6 2V3M3 15q2.25-2 4.5 0t4.5 0 4.5 0 4.5 0"/></svg><span>День рождения<small id="birthdaySummary"></small></span><span id="birthdayCurrent"></span></summary>
-<p class="hint">В день рождения бот поздравит тебя во «Флудилке» группы «ЦУ в Диске» с 00:00 по Москве. Участники узнают дату.</p>
+<p class="hint">В день рождения с 00:00 по Москве бот поздравит тебя во «Флудилке» группы «ЦУ в Диске». Соседи увидят дату и смогут открыть твой профиль по имени.</p>
 <form id="birthdayForm">
 <label>День и месяц <input id="birthdayDate" placeholder="ДД.ММ" maxlength="5" required autocomplete="off" inputmode="numeric"></label>
+<p class="hint" id="birthdaySource" hidden></p>
 <p class="hint" id="leapHint" hidden>В обычный год поздравим 28 февраля.</p>
-<label class="birthdayOption"><input type="checkbox" id="birthdayRoom">Добавить комнату</label>
-<label class="birthdayOption"><input type="checkbox" id="birthdayTag">Добавить @username</label>
+<div class="birthdayChoices">В поздравлении<button type="button" class="link" id="birthdayAll">Выбрать всё</button></div>
+<label class="birthdayOption"><input type="checkbox" id="birthdayTag"><span id="birthdayHandle"></span></label>
+<label class="birthdayOption"><input type="checkbox" id="birthdayRoom"><span id="birthdayAddress"></span></label>
+<label class="birthdayOption"><input type="checkbox" id="birthdayPhoto">Аватарка на открытке</label>
 <p id="birthdayPreview" aria-live="polite"></p>
 <button class="primary" type="submit">Включить поздравления</button>
 <button class="link" type="button" id="birthdayDelete" hidden>Удалить дату и отключить поздравления</button>
