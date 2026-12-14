@@ -54,7 +54,6 @@
 #privacyConsentRow{display:flex;align-items:flex-start;gap:10px;font-weight:450;margin:12px 0 16px}
 #form #privacyConsent{width:20px;height:20px;margin:2px 0;flex:none;accent-color:var(--action)}
 #privacyConsentRow a{color:var(--action)}
-#removeProfile{display:block}
 
 :root {--ag-green:#176042;--ag-wash:#d9f3e5}
 :root[data-theme=dark] {--ag-green:#9ceac4;--ag-wash:#173d30}

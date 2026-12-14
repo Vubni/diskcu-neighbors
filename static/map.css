@@ -2,18 +2,18 @@
 :root {
   --map-board:var(--field); --map-paper:#f6f7f6; --map-line:var(--line);
   --map-ink:var(--ink); --map-muted:var(--muted);
-  --map-room:#e2e7e8; --map-occupied:#c6d9d8; --map-selected:#ffb69e; --map-focused:#ff926e;
-  --map-halo:#f6f8f6; --map-hall:#fcfcfc; --map-shell:#2e3537; --map-wall:#50595f;
-  --map-partition:#838c90; --map-window:#6a95ad; --map-door:#a0a9aa; --map-plate:#fff;
+  --map-room:#fdfefd; --map-occupied:#c6d9d8; --map-selected:#ffb69e; --map-focused:#ff926e;
+  --map-halo:#f6f8f6; --map-floor:#e2e6e5; --map-hall:#fff; --map-shell:#2e3537; --map-wall:#50595f;
+  --map-partition:#687478; --map-window:#87abbe; --map-door:#899698; --map-plate:#232627;
   --map-accent:var(--action); --map-on-accent:var(--field); --map-chip:var(--soft);
   --map-chip-selected:var(--ink); --map-on-chip:var(--field); --map-avatar-ring:var(--field);
   --grid:#d7dcdb;
 }
 [data-theme=dark] {
-  --map-paper:#1a1d1e; --map-room:#333b40; --map-occupied:#294849; --map-selected:#743b31;
-  --map-focused:#964831; --map-halo:#24292c; --map-hall:#191d21; --map-shell:#bfc7cc;
+  --map-paper:#1a1d1e; --map-room:#292e32; --map-occupied:#294849; --map-selected:#743b31;
+  --map-focused:#964831; --map-halo:#24292c; --map-floor:#3a4247; --map-hall:#1e2428; --map-shell:#c9d1d6;
   --map-wall:#a9b5b8; --map-partition:#77858a; --map-window:#85abb9; --map-door:#879698;
-  --map-plate:#1c2023; --grid:#373b3c;
+  --map-plate:#f1f3ef; --grid:#373b3c;
 }
 .mapBoardHead,.detailHeading,.walkHead,.mapAdjacent {
   display:flex;
@@ -21,7 +21,7 @@
   justify-content:space-between;
   gap:10px;
 }
-.mapHeading h2,.detailHeading h2,.walkHead h2 { margin:0 }
+.detailHeading h2,.walkHead h2 { margin:0 }
 
 
 .mapSegment { display:flex; gap:3px; padding:3px; border-radius:12px; background:var(--soft) }
@@ -61,10 +61,12 @@
 .scroll { overflow:auto }
 .floorplan { display:block; width:100%; padding:0 6px }
 .floorplan text,.focusPlan text,.aisle text { text-anchor:middle; dominant-baseline:central; pointer-events:none }
-.floorplan text { fill:var(--map-ink); font-size:34px; font-weight:700; letter-spacing:-.035em }
-.numberPlate { fill:var(--map-plate); stroke:var(--map-line); stroke-width:1 }
-.traced [aria-pressed=true] .numberPlate { fill:var(--map-accent); stroke:var(--map-accent) }
-.traced [aria-pressed=true] text { fill:var(--map-on-accent) }
+.floorplan text { fill:var(--field); font-size:32px; font-weight:720; letter-spacing:-.025em; font-variant-numeric:tabular-nums; dominant-baseline:alphabetic }
+.floorplan .planLines { stroke-width:2.8px }
+.floorplan .planShell { stroke-width:5.5px }
+.numberPlate { fill:var(--map-plate) }
+.traced [aria-pressed=true] .numberPlate { fill:#ff7955; stroke:#692713; stroke-width:2 }
+.traced [aria-pressed=true] text { fill:#211510 }
 .mapFeedback { display:grid; justify-items:start; gap:8px; padding:12px 14px; border-top:1px solid var(--map-line); background:var(--map-paper) }
 .mapFeedback p { margin:0; color:var(--map-muted); font-size:13px }
 .mapFeedbackLink { display:inline-flex; align-items:center; min-height:44px; padding:0 12px; border-radius:10px; background:var(--map-accent); color:var(--map-on-accent); font-size:13px; font-weight:700; text-decoration:none }
@@ -102,7 +104,6 @@
 #mapDialogBody .person .arrow {width:18px}
 #mapDialogBody .person+.person::before {left:59px}
 @media (max-width:350px) {
-  .mapHeading h2 { font-size:21px }
   .mapSegment button { padding-inline:8px }
 }
 
@@ -119,9 +120,9 @@
   align-items:center;
   padding:5px 5px 5px 14px;
   background:var(--field);
-  border:1px solid var(--line);
+  border:1px solid transparent;
   border-radius:16px;
-  margin-bottom:8px;
+  margin-bottom:12px;
 }
 #mapSearch input {
   flex:1;
@@ -135,12 +136,13 @@
   font-size:16px;
   outline:none;
 }
-#mapSearch input::placeholder { font-size:13px }
+#mapSearch input::placeholder { font-size:14px }
+#mapSearch:has(input:placeholder-shown):not(:focus-within) .mapFind { display:none }
 #mapSearch:focus-within { border-color:var(--ink) }
 #mapSearch svg { color:var(--muted); flex:none }
 .mapFind {
-  color:var(--field);
-  background:var(--ink);
+  color:var(--action);
+  background:var(--tint);
   height:38px;
   border:0;
   border-radius:11px;
@@ -162,7 +164,8 @@
 #mapBlockSheet .blockDetail { margin:0; border:0; padding:10px 12px }
 #mapBlockSheet .detailHeading { margin-bottom:6px }
 #mapBlockSheet .detailHeading h2 { font-size:20px }
-#mapBlockSheet .focusPlan { height:clamp(90px,22dvh,195px) }
+#mapBlockSheet .focusPlan { height:clamp(120px,19dvh,195px) }
+#mapBlockSheet:not([hidden]) + .mapOwnRoom { margin-top:22px }
 .mapSheetClose {
   display:inline-grid;
   place-items:center;
@@ -239,7 +242,6 @@
 .mapLandmarkTreads { stroke:var(--landmark-line); opacity:.64 }
 .mapLandmarkIcon { fill:var(--landmark-icon) }
 
-.mapHeading { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; margin-bottom:12px }
 .mapBuildings { display:grid; grid-template-columns:1.42fr repeat(3,minmax(0,1fr)); background:none; padding:0; gap:6px }
 .mapBuildings button { min-height:42px; white-space:nowrap; padding-inline:4px; background:var(--field); border-radius:13px }
 @media (max-width:404px) {
@@ -296,9 +298,16 @@
 .campusShops .shopLogo { display:block; width:28px; height:28px; flex:none; overflow:hidden; background:#fff; border-radius:6px }
 .campusShops small { color:var(--map-muted) }
 
-.mapTitle { display:flex; align-items:center; justify-content:space-between; gap:6px }
-.mapOwnRoom { display:inline-flex; gap:6px; align-items:center; min-height:40px; padding:0 12px; border-radius:20px; background:var(--tint); color:var(--tint-ink); font-size:13px; font-weight:650 }
-.mapControls { display:grid; gap:10px; padding:4px 0 12px }
+.mapOwnRoom {
+  display:flex; align-items:center; justify-content:center; gap:9px;
+  min-height:52px; width:100%; padding:10px 14px; margin-top:14px;
+  border-radius:16px; background:#ff7955; color:#211510; font-size:16px; font-weight:680;
+}
+.mapOwnRoom svg { width:20px; height:20px }
+#mapOwnAddress { padding-left:10px; border-left:1px solid #21151045; font-variant-numeric:tabular-nums }
+.mapOwnRoom:has(+ #mapStage) { margin:0 0 10px; background:var(--tint); color:var(--tint-ink); min-height:44px; font-size:14px }
+.campusView .mapBuildings { margin-bottom:12px }
+.mapControls { display:grid; gap:10px; padding:9px 0 12px }
 .mapFloors { align-items:center; padding:0; gap:5px; background:none }
 .mapFloors span { margin-right:auto; padding-right:8px; font-size:14px; font-weight:650 }
 .mapFloors button { flex:1; min-height:40px; max-width:60px; padding:0; border-radius:15px; font-size:15px; font-variant-numeric:tabular-nums }
@@ -314,29 +323,30 @@
 #mapSearch input::placeholder { color:var(--muted); opacity:1 }
 #mapSearchError { margin-top:8px }
 #mapStage { scroll-margin-top:calc(114px + var(--top)) }
-.scroll { background-color:var(--map-paper); background-image:radial-gradient(var(--grid) .85px,transparent 1px); background-size:13px 13px; padding:18px 0 }
+.scroll { background-color:var(--map-paper); background-image:radial-gradient(var(--grid) .72px,transparent 1px); background-size:13px 13px; padding:24px 0 }
 .mapRoomLinks .on { background:var(--ink); color:var(--field) }
 .floorplan [data-paint]:not([fill]) { fill:var(--map-room) }
 .newPlan .mapKey { padding:14px; font-size:12px; gap:8px 13px }
 .zone { flex:1 0 auto; min-height:40px; padding-inline:5px }
-.blockPicker { border-top:1px solid var(--line); margin-inline:14px }
-.blockPicker summary { display:flex; align-items:center; gap:8px; font-size:14px; font-weight:650; min-height:50px; list-style:none }
-.blockPicker summary::-webkit-details-marker { display:none }
-.blockPicker summary span { color:var(--muted); font-size:13px }
-.blockPicker summary::after { content:""; width:7px; height:7px; border-right:1.7px solid; border-bottom:1.7px solid; margin:0 4px 4px auto; transform:rotate(45deg) }
-.blockPicker[open] summary::after { transform:rotate(225deg); margin-bottom:-3px }
-.blockPicker>div { display:grid; grid-template-columns:repeat(auto-fit,minmax(47px,1fr)); gap:5px; padding-bottom:14px }
+.newPlan summary { display:flex; align-items:center; gap:9px; list-style:none; min-height:48px }
+.newPlan summary::-webkit-details-marker { display:none }
+.newPlan summary::after {
+  content:""; width:7px; height:7px; flex:none; border:solid currentColor; border-width:0 1.7px 1.7px 0;
+  margin:0 3px 4px 1px; transform:rotate(45deg); color:var(--muted);
+}
+.newPlan details[open] summary::after { transform:rotate(225deg); margin-bottom:-3px }
+.mapLegend summary { padding:0 14px; font-size:14px; font-weight:600 }
+.mapLegend summary::after { margin-left:auto }
+.mapLegend .mapKey { padding-top:0 }
+.blockPicker summary span { margin-left:auto; font-size:13px; font-weight:550 }
+.blockPicker>div { display:grid; grid-template-columns:repeat(auto-fit,minmax(47px,1fr)); gap:5px; padding:0 14px 14px }
 .blockPicker button { min-height:44px; font-size:14px; font-weight:650; border-radius:12px; background:var(--soft) }
 .blockPicker button[aria-pressed=true] { color:var(--map-on-accent); background:var(--map-accent) }
 @media(max-width:390px) {
   #mapViews button { gap:4px; padding:0 4px }
-  .mapHeading h2 { font-size:25px }
-  .mapTitle .mapOwnRoom { font-size:12px }
 }
 @media(max-width:365px){
   #mapSearch input::placeholder { font-size:12px }
-  .mapTitle h2 { font-size:22px }
-  .mapOwnRoom { font-size:12px; padding-inline:8px }
   .mapBoardHead strong { font-size:14px }
   .mapFloors span { padding-right:0 }
   .mapFloors button { min-width:0 }
@@ -345,10 +355,21 @@
   .mapRoomLinks button { font-size:12px; padding-inline:3px }
 }
 @media(max-height:740px){
-  .mapHeading {gap:9px;margin-bottom:8px}
-  #mapSearch {margin-bottom:3px}
+  #mapSearch {margin-bottom:8px}
+  .mapControls {padding-block:6px 8px;gap:6px}
+  .mapOwnRoom {margin-top:10px;min-height:46px}
   .mapBoardHead {padding:10px 12px}
   .scroll {padding-block:12px}
+}
+@media(max-height:740px) and (orientation:portrait){
+  .newPlan {position:relative}
+  .newPlan .mapBoardHead {padding-right:46px; min-height:46px; gap:5px}
+  .mapBoardHead strong {font-size:14px}
+  .mapBoardHead span,.blockPicker summary span {font-size:12px}
+  .mapLegend summary {position:absolute; top:0; right:0; min-height:46px; width:44px; padding:0; justify-content:center}
+  .mapLegend summary span,.mapLegend summary::after {display:none}
+  .mapLegend[open] summary {color:var(--action)}
+  .mapLegend .mapKey {padding-top:12px}
 }
 @media(max-height:480px){
   .mapControls {position:static}
@@ -363,8 +384,6 @@
   .mapBuildings {grid-template-columns:minmax(116px,2fr) repeat(3,minmax(0,1fr))}
   .mapBuildingPrefix,#mapViews svg {display:none}
   #mapViews button {padding:0 4px}
-  .mapHeading h2 {font-size:23px}
-  .mapTitle .mapOwnRoom {font-size:12px}
 }
 
 .campusGrey { fill:#d5d6d6; stroke:#bfc1c1 }

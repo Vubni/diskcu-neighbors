@@ -93,6 +93,7 @@ test("shows neighbors and opens the correct room on plan and corridor", async ({
 
   await expect(page.locator("#list").getByText(neighbor.first_name, { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Карта", exact: true }).click();
+  await expect(page.locator("#mapOwnAddress")).toHaveText(`A · ${block}a`);
   const search = page.getByRole("searchbox", { name: "Номер комнаты или блока" });
   await search.fill("299а");
   await page.getByRole("button", { name: "Найти", exact: true }).click();
@@ -385,6 +386,60 @@ test("rapid floor changes and a delayed response cannot replace the last buildin
   expect(errors).toEqual([]);
 });
 
+test("keeps plan markers inside the facade and corridor labels inside their rooms", async ({ page }) => {
+  const errors = await start(page);
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.click('[data-page="map"]');
+  const issues = await page.evaluate(async () => {
+    await document.fonts.ready;
+    const issues = [];
+    function inside(element, polygon) {
+      const { left, top, right, bottom } = element.getBoundingClientRect();
+      const inverse = polygon.getScreenCTM().inverse();
+      return [left, right].every(x => [top, bottom].every(y =>
+        polygon.isPointInFill(new DOMPoint(x, y).matrixTransform(inverse))));
+    }
+    for (const building of document.querySelectorAll("[data-building]")) {
+      building.click();
+      for (const floor of document.querySelectorAll("[data-floor]:not([hidden])")) {
+        floor.click();
+        const key = building.dataset.building + floor.dataset.floor;
+        const plan = document.querySelector(".floorplan");
+        const shell = plan.querySelector(".floorSurface");
+        const markers = [];
+        for (const marker of plan.querySelectorAll(".mapLandmarkIcon,.numberPlate")) {
+          const name = marker.closest("[role=button]").getAttribute("aria-label");
+          if (!inside(marker, shell)) issues.push([key, name, "outside"]);
+          const box = marker.getBoundingClientRect();
+          for (const [other, rect] of markers) {
+            if (box.left < rect.right && rect.left < box.right &&
+                box.top < rect.bottom && rect.top < box.bottom) issues.push([key, name, other]);
+          }
+          markers.push([name, box]);
+        }
+        if (document.querySelector("#mapViews").hidden) continue;
+        document.querySelector('[data-map-view="1"]').click();
+        for (const zone of [0, 1, 2]) {
+          document.querySelector('.zones [data-zone="' + zone + '"]').click();
+          const aisle = document.querySelector(".aisle");
+          const frame = aisle.getBoundingClientRect();
+          for (const el of aisle.querySelectorAll(".roomLabel,.mapLandmarkIcon")) {
+            const box = el.getBoundingClientRect();
+            if (box.left < frame.left || box.right > frame.right || box.top < frame.top || box.bottom > frame.bottom)
+              issues.push([key, zone, el.textContent, "clipped"]);
+            if (el.matches(".roomLabel") && !inside(el, el.closest("[data-room]").querySelector("polygon")))
+              issues.push([key, zone, el.textContent, "crosses wall"]);
+          }
+        }
+        document.querySelector('[data-map-view="0"]').click();
+      }
+    }
+    return issues;
+  });
+  expect(issues).toEqual([]);
+  expect(errors).toEqual([]);
+});
+
 test("starts with a clean floor and clears selections even when a plan is reused", async ({ page, request }, info) => {
   const user = { id: 7901 + projectOffset(info), first_name: "Жилец" };
   await join(request, user, 318);
@@ -575,12 +630,14 @@ test("profile handles a failed save, birthday changes, cancel and profile remova
   await expectFits(page);
   await page.click("#birthdayForm .primary");
   await expect(page.locator("#birthdayCurrent")).toHaveText("29.02");
+  await expect(page.locator("#birthdaySummary")).toContainText("Флудилке");
   await page.reload();
   await page.click('[data-page="profile"]');
   await expect(page.locator("#birthdayCurrent")).toHaveText("29.02");
   await page.click("#birthdayPanel summary");
   await page.click("#birthdayDelete");
   await expect(page.locator("#birthdayCurrent")).toBeEmpty();
+  await expect(page.locator("#birthdaySummary")).toHaveText("Поздравления выключены");
   await page.click("#edit");
   await page.fill("#num", "301");
   await pressBack(page);
@@ -619,6 +676,15 @@ test("small screens keep the plan visible and long names inside the contact dial
     expect(gap).toBeGreaterThanOrEqual(0);
   }
   await page.setViewportSize({ width: 320, height: 568 });
+  const shortcut = page.locator("#mapOwnRoom");
+  await expect(shortcut).toBeInViewport({ ratio: 1 });
+  expect(await shortcut.evaluate(el => el.getBoundingClientRect().bottom <=
+    document.querySelector("#pages").getBoundingClientRect().top)).toBe(true);
+  const legend = page.locator(".mapLegend");
+  await expect(legend.locator(".mapKey")).toBeHidden();
+  await legend.locator("summary").click();
+  await expect(legend.getByText("Лестница")).toBeVisible();
+  await legend.locator("summary").click();
   await page.click("#mapOwnRoom");
   await page.locator('#mapBlockSheet [data-resident="' + peer.id + '"]').click();
   await expect(page.locator("#mapDialogBody strong")).toHaveText(peer.first_name);
@@ -868,8 +934,10 @@ test("agreement notices open the correct section, keep the other unread and show
   await page.click('[data-page="profile"]');
   await page.click("#activityPanel summary");
   await expect(page.locator("#activityCount")).toHaveText("3");
+  await expect(page.locator("#alertSummary")).toHaveText("В приложении и Telegram");
   await page.uncheck("#telegramAlert");
   await expect(page.locator("#activityPanel")).not.toHaveAttribute("inert","");
+  await expect(page.locator("#alertSummary")).toHaveText("Только в приложении");
   await page.locator("#events button").filter({hasText:"Обсудить в блоке"}).click();
   await expect(page.locator(".agRow")).toHaveCount(3);
   await expect(page.locator("#agreements")).not.toContainText("Тишина");
