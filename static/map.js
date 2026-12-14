@@ -202,6 +202,12 @@ const buildingMap = (() => {
   }
   // Kitchen and coworking placements on 3 and 5 are from the campus map.
   const commonAreasA={stairs:[[143,231,51,78],[810,231,48,78]],
+    partitions:[
+      'M143 231V183H211V231H143 M143 231V309H161 M185 309H202V231',
+      'M202 315V309H253V323 M247 256V281 M253 344V360H143V328H202V360 M232 354V360',
+      'M791 184H858V231H791 M858 231V309H841 M819 309H803V231',
+      'M803 315V309H751V323 M758 256V281 M751 344V360H858V328H803V360 M773 354V360'
+    ].join(' '),
     lifts:[[202,315,30,39],[773,315,30,39]],hall:[128,63,375,874],
     kitchen:[[14,391,55,97],[933,393,54,95]],wc:[[34,391,25,22],[941,393,26,21]],
     coworking:[[302,264,57,92]]};
@@ -506,6 +512,7 @@ const buildingMap = (() => {
     if(building==='A' && !path){
       const [l,t,b,r]=hall;
       path=`M${l} ${t}V${b}H${r}V${t}`;
+      path+=' M128 319H173V309 M874 319H830V309 M266 375V306 M738 375V306';
       for(const [outer,inner,partition,,top] of kitchenCorners){
         const end=(outer+partition)/2;
         const wcEntry=partition+9*Math.sign(inner-outer);
@@ -559,6 +566,9 @@ const buildingMap = (() => {
         if(!visible(x+cx,y+cy,size/2))return '';
         const estimated=kind==='kitchen'&&planData().landmarks[floor].kitchenLocation;
         let area=`<rect width="${w}" height="${h}" rx="1" class="mapLandmarkArea" stroke-width="1.6"${estimated?' stroke-dasharray="6 4"':''}/>`;
+        if(kind==='lifts'){
+          area=`<rect width="${w}" height="${h}" fill="var(--landmark-area)" stroke="var(--map-wall)" stroke-width="3.5"/>`;
+        }
         if(building==='B' && (kind==='kitchen'||kind==='wc')){
           const walls=kind==='wc'?`M${w} ${h*.54}V${h}H0V0H${w}`:
             `M${w*.73} ${h}H${w}V0H0V${h}H${w*.48}`;
