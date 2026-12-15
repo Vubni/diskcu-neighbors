@@ -3,7 +3,7 @@ const bathroom=(()=>{
   const scope=()=>state.me.single?'room':'block';
   let address, generation=0;
 
-  function render({routines,rule}){
+  function render({routines,rule,week}){
     for(const button of periods){
       const period=button.dataset.routine;
       const group=routines.filter(r=>r.routine==='both' || r.routine===period);
@@ -16,11 +16,11 @@ const bathroom=(()=>{
     const ruleButton=$('bathRule');
     const title=ruleButton.querySelector('strong');
     const summary=ruleButton.querySelector('span');
-    title.textContent=rule?.pending?'Обсуждаем':rule?'Договорились':'Договориться с соседями';
+    title.textContent=week?.closed?'Заполнение завершено':rule?.pending?'Обсуждаем':rule?'Договорились':'Договориться с соседями';
     if(rule?.accepted){
       summary.textContent=agreements.bathText(rule.accepted,scope());
     }else{
-      summary.textContent=rule?'Посмотреть предложение':'Кто идёт первым и сколько времени занимать ванную, если кто-то ждёт';
+      summary.textContent=rule?'Посмотреть предложение':week?.closed?'Посмотреть итоги и контакты социальных педагогов':'Кто идёт первым и сколько времени занимать ванную, если кто-то ждёт';
     }
   }
 

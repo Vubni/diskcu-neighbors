@@ -1,0 +1,21 @@
+[Unit]
+Description=Publish the approved resident agreement announcement once
+Wants=network-online.target
+After=network-online.target diskcu-neighbors-web.service
+StartLimitIntervalSec=3min
+StartLimitBurst=5
+
+[Service]
+Type=oneshot
+User=diskcu-neighbors
+DynamicUser=yes
+StateDirectory=diskcu-neighbors
+WorkingDirectory=/opt/diskcu-neighbors
+EnvironmentFile=/etc/diskcu-neighbors.env
+ExecStart=/usr/bin/python3 -B bot.py --agreement-week send
+TimeoutStartSec=20min
+Restart=on-failure
+RestartSec=4s
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=yes

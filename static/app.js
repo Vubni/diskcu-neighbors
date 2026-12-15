@@ -109,6 +109,7 @@ async function api(route, data={}, signal) {
     const response=await fetch('/api/'+route,{method:'POST',headers,body:JSON.stringify(data),signal:controller.signal});
     const result=await response.json();
     if(!response.ok)throw Object.assign(Error(result.error||'Не удалось загрузить данные. Попробуй ещё раз.'),{status:response.status});
+    if(result.week)syncWeek(result.week);
     return result;
   }catch(error){
     if(signal?.aborted)throw error;
@@ -254,11 +255,82 @@ function resetDirectory(){
   tab=0;
   $('neighborQuery').value='';
 }
+let weekTimer, clockOffset=0, newsHidden=false;
+const weekNow=()=>Date.now()+clockOffset;
+function syncWeek(week){
+  if(week.now)clockOffset=week.now-Date.now();
+  clearTimeout(weekTimer);
+  const now=weekNow();
+  week.closed=week.closed || now>=week.end*1000;
+  const next=now<week.start*1000?week.start:week.end;
+  if(!week.closed)weekTimer=setTimeout(refreshWeek,Math.min(2147483000,Math.max(1,next*1000-now+25)));
+}
+function refreshWeek(){
+  if(!state.me || !state.week)return;
+  const wasClosed=state.week.closed;
+  syncWeek({...state.week,now:null});
+  if(weekNow()>=state.week.end*1000)state.week.closed=true;
+  updateAgreementEntry();
+  if(!wasClosed && state.week.closed){
+    if($('weekDialog').open)$('weekDialog').close();
+    if(activePage==='agreements' && typeof agreements!=='undefined')agreements.finish();
+    if(activePage==='bathroom' && typeof bathroom!=='undefined')bathroom.open();
+    if(activePage==='profile')refreshActivity();
+  }
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshWeek();});
+function weekNews(){
+  const w=state.week;
+  let visible=w?.news && !demo && !state.tester && !w.closed && weekNow()>=w.start*1000 && !newsHidden;
+  if(visible){
+    try{visible=!localStorage.getItem('readWeek:'+w.start);}catch{}
+    $('weekWhen').textContent='До '+w.label;
+  }
+  $('weekNews').hidden=!visible;
+}
+$('weekDismiss').onclick=()=>{
+  newsHidden=true;
+  $('weekNews').hidden=true;
+  try{localStorage.setItem('readWeek:'+state.week.start,'1');}catch{}
+};
+$('weekClose').onclick=()=>$('weekDialog').close();
+$('weekGo').onclick=()=>{
+  $('weekDialog').close();
+  if(tab===2)selectNeighbors(0);
+  openNotice('agreements');
+};
+$('weekRead').onclick=async()=>{
+  const dialog=$('weekDialog'), page=$('weekMessage');
+  page.textContent='Загружаем объявление…';
+  dialog.showModal();
+  try{
+    const data=await api('agreement-news');
+    if(!dialog.open)return;
+    const image=document.createElement('img');
+    image.alt='Обновлённое соседское соглашение';
+    image.src='data:image/png;base64,'+data.cover;
+    page.replaceChildren(image);
+    const line=(tag,text)=>{
+      const el=document.createElement(tag);el.textContent=text;page.append(el);return el;
+    };
+    line('h2',data.title);
+    for(const text of data.body)line('p',text);
+    const deadline=document.createElement('strong');
+    deadline.textContent=data.deadline;
+    line('p','').append(deadline,' '+data.after);
+    const link=document.createElement('a');
+    Object.assign(link,{href:data.handbook,target:'_blank',rel:'noopener noreferrer',textContent:'Хендбуке'});
+    line('p',data.help).append(link,'.');
+    page.scrollTop=0;
+  }catch(error){page.textContent=error.message;}
+};
 function updateAgreementEntry(){
+  weekNews();
   const entry=$('agreementEntry'), m=state.me;
   const block=state.neighbors.filter(p=>p.wing===m.wing && p.num===m.num);
   const roommates=block.some(p=>m.single || p.side===m.side);
-  const pending=state.agreementPending||{}, counts=state.agreementCount||{};
+  const closed=state.week?.closed;
+  const pending=closed?{}:state.agreementPending||{}, counts=state.agreementCount||{};
   const scope=tab===1 || (block.length && !roommates && !m.single && !state.tester && !counts.room)?'block':'room';
   const progress=state.agreementProgress?.[scope]||{};
   const ready=!!progress.total && progress.done===progress.total;
@@ -266,7 +338,7 @@ function updateAgreementEntry(){
   const alone=!state.tester && !block.length && first;
   entry.hidden=demo || tab===2;
   entry.classList.toggle('awaitingResponse',!!pending[scope]);
-  entry.classList.toggle('firstAgreement',first && !alone);
+  entry.classList.toggle('firstAgreement',!closed && first && !alone);
   entry.classList.toggle('agReady',ready);
   const group=scope==='room'?'Для комнаты':'Для блока';
   entry.querySelector('strong').textContent=ready?'Все договорились':first?'Договорённости':
@@ -274,6 +346,8 @@ function updateAgreementEntry(){
   entry.querySelector('small').textContent=alone?'Посмотреть темы, пока ждёшь соседей':group+' · '+(ready?'Смотреть итог':
     pending[scope]?'Ждут ответа · '+pending[scope]:first?'Выбрать тему':
     progress.total?'Обсудили '+progress.done+' из '+progress.total:'Открыть архив');
+  if(closed)entry.querySelector('small').textContent='Заполнение завершено · Посмотреть итоги';
+  else if(state.week)entry.querySelector('small').append(document.createElement('br'),'До '+state.week.label);
   for(const button of $('tabs').children){
     const area=button.dataset.group;
     button.classList.toggle('hasProposal',!!pending[area]);

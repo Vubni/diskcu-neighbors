@@ -117,7 +117,15 @@
 <p id="formError" role="alert"></p><a id="addressHelp" class="link" hidden target="_blank" rel="noopener" href="/rules#address">Нет моей комнаты или неверный адрес</a>
 <button class="primary" id="submit">Проверить адрес <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button><button type="button" class="link" id="cancel" hidden>Отмена</button></form>
 
-<section id="directory" hidden><div class="roomsTitle"><h2>Мои соседи</h2>
+<section id="directory" hidden>
+<aside id="weekNews" hidden aria-label="Объявление">
+  <button type="button" id="weekRead" aria-haspopup="dialog">
+    <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="12" fill="#8061f2"/><path d="M10 15l13-5 8 3v12l-13 5-8-3z" fill="#c6bdff"/><path d="M10 15l8 3v12l-8-3z" fill="#aba0ff"/><path d="M10 15l13-5 8 3-13 5z" fill="#fff"/></svg>
+    <span><strong>Соседское соглашение</strong><small id="weekWhen"></small><b>Читать объявление →</b></span>
+  </button>
+  <button id="weekDismiss" type="button" aria-label="Скрыть объявление">×</button>
+</aside>
+<div class="roomsTitle"><h2>Мои соседи</h2>
 <button class="link" id="openMarket" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h10l9 9-10 10-9-9Z"/><circle cx="8" cy="8" r="1.4"/></svg>Барахолка</button></div><div id="tabs" class="tabs" role="group" aria-label="Где искать соседей"></div>
 <label id="neighborSearch" class="listSearch" hidden><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></svg>
 <input type="search" id="neighborQuery" autocomplete="off" placeholder="Имя, @username или комната" aria-label="Найти соседа на этаже"></label>
@@ -262,6 +270,11 @@
   </div>
 </section>
 <section id="agreements" hidden aria-label="Наши договорённости"></section>
+<dialog id="weekDialog" aria-label="Соседское соглашение">
+  <button id="weekClose" type="button" aria-label="Закрыть объявление" autofocus>×</button>
+  <div id="weekMessage"></div>
+  <button id="weekGo" type="button" class="agPrimary">Открыть договорённости</button>
+</dialog>
 <section id="profile" class="page" hidden><h2>Мой профиль</h2>
 <div id="joined" hidden><strong role="status">Комната сохранена</strong><button class="link" id="seeNeighbors">К соседям</button></div>
 <div class="identity"><span id="portrait" class="avatar"></span><div><strong id="myName"></strong><small id="myHandle"></small></div></div>
