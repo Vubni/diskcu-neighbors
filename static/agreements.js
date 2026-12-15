@@ -111,7 +111,7 @@ function overview(){
   const heading=!ids.length?'Архив':ready?(state.tester?'Готовые пункты':'Все договорились'):
     !progress.started?'О чём договоримся?':'Наши договорённости';
   const hint=ready?'Подтверждено '+progress.done+' из '+ids.length+' · '+scopeLabel():
-    model.total<2?'Пока здесь только ты. Можно выбрать тему и посмотреть варианты.':
+    model.total<2?'Пока здесь только ты. Можно посмотреть темы. Предложить правило получится, когда зарегистрируется сосед.':
     !progress.started?'Предложи свой вариант. Когда все согласятся, он появится в разделе «Обсуждено».':
     'Обсудили '+progress.done+' из '+ids.length+' · '+scopeLabel();
   let html=scopes+'<div class="agHero'+(ready?' agReady':'')+'"><h2>'+heading+'</h2>'+
@@ -147,6 +147,11 @@ function item(){
     html+=action('Кто когда ходит в ванную','bathroom');
   }
   if(view==='edit'){
+    if(draft.review && row){
+      html+='<div class="agQuote"><small>Пункт изменился. Сейчас у соседей</small><p>'+esc(sentence(topic,row.a))+'</p></div>'+
+        '<p class="agHint">Твой черновик остался ниже. Сравни варианты перед отправкой.</p>'+
+        action('Вернуться к варианту соседей','discard');
+    }
     html+='<div class="agSwitch" role="group" aria-label="Вариант формулировки">'+
       '<button data-mode-choice="preset" aria-pressed="'+!draft.custom+'">Готовые варианты</button>'+
       '<button data-mode-choice="custom" aria-pressed="'+draft.custom+'">Свой вариант</button></div>';
@@ -173,7 +178,7 @@ function item(){
     html+=action('Предложить другой вариант','edit');
   }
   return html+'<p class="agError" role="alert" data-ag-error></p><p class="agHint">'+(state.tester?'Твои тестовые изменения видны только тебе. ':
-    'Видно зарегистрированным жильцам '+(scope==='room'?'комнаты':'блока')+' '+label()+'. ')+
+    'Текст видят зарегистрированные жильцы '+(scope==='room'?'комнаты':'блока')+' '+label()+'. Администратору доступен статус подтверждения по каждой теме. ')+
     '<a class="link" href="/privacy" target="_blank" rel="noopener">О данных и подтверждениях</a></p>';
 }
 function render(){
@@ -195,7 +200,7 @@ async function load(data={},next='home'){
     const result=await api('agreements',{...data,scope,address,format:2});
     const me=state.me;
     if(sequence!==request || !me || me.wing!==address[0] || me.num!==address[1] || me.side!==address[2])return;
-    if(data.action==='propose')drafts.delete(draftKey());
+    if(data.action==='propose' || next==='review')drafts.delete(draftKey());
     model=result;
     state.agreementCount??={};
     state.agreementCount[scope]=Object.keys(result.items).length;
@@ -206,7 +211,11 @@ async function load(data={},next='home'){
     if(!$('activityPanel').inert){state.activity=result.activity;renderActivity();}
     updateAgreementEntry();
     if(activePage!=='agreements')return;
-    if(next==='bathRule'){
+    if(next==='review'){
+      view='edit';
+      draft.review=true;
+      keepDraft();
+    }else if(next==='bathRule'){
       topic=4;
       if(model.items[topic])view='detail';
       else startEdit();
@@ -218,13 +227,22 @@ async function load(data={},next='home'){
   }catch(error){
     if(sequence!==request)return;
     const message=panel.querySelector('[data-ag-error]');
-    if(data.action&&message){message.textContent=error.message;return;}
+    if((data.action||next==='review')&&message){
+      message.textContent=error.message;
+      if(error.status===409 || next==='review'){
+        const review=view==='edit';
+        message.insertAdjacentHTML('beforeend',action(review?'Обновить и сохранить черновик':'Обновить пункт',review?'review':'refresh'));
+      }
+      message.scrollIntoView({block:'nearest'});
+      return;
+    }
     panel.innerHTML='<p role="status"></p>'+action('Обновить','reload')+action('К соседям','exit');
     panel.firstChild.textContent=error.message;
   }finally{if(sequence===request)panel.removeAttribute('inert');}
 }
 function open(area, bathRule=false){
   fromBath=bathRule;
+  view='home';model=null;draft=null;
   scope=area;address=[state.me.wing,state.me.num,state.me.side];showPage('agreements');
   panel.textContent='Загружаем договорённости…';load({},fromBath?'bathRule':'home');
 }
@@ -257,6 +275,8 @@ panel.onclick=e=>{
     if(act==='bathroom'||(fromBath && act==='back'))return bathroom.open();
     if(act==='exit'||(act==='back'&&view==='home')){showPage('directory');return;}
     if(act==='back'||act==='reload'){load({},fromBath?'bathRule':'home');return;}
+    if(act==='review'||act==='refresh')return load({},act==='review'?'review':'detail');
+    if(act==='discard'){drafts.delete(draftKey());view='detail';}
     if(act==='edit')startEdit();
     if(act==='save'){
       const answer=draft.custom?{text:draft.text}:topic===1?{text:draftSentence()}:{choices:draft.choices};
@@ -274,7 +294,8 @@ panel.oninput=e=>{
   if(e.target.id!=='agCustomText')return;
   draft.text=e.target.value;
   updateLength();
-  panel.querySelector('[data-ag-error]').textContent='';
+  const error=panel.querySelector('[data-ag-error]');
+  if(!error.childElementCount)error.textContent='';
 };
 document.addEventListener('visibilitychange',()=>{
   if(!document.hidden && activePage==='agreements' && view!=='edit' && !panel.inert)load({},view);

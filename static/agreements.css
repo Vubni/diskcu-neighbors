@@ -78,6 +78,7 @@
 #tabs .hasProposal::after {content:"";position:absolute;top:5px;right:5px;width:7px;height:7px;border-radius:50%;background:var(--signal)}
 .campusRule {color:var(--muted);line-height:1.5}
 #agreements [data-action=save] {position:sticky;bottom:calc(87px + var(--bottom));z-index:1;box-shadow:0 5px 16px #14151422}
+#agreements .agText~[data-action=save],#agreements [data-action=save]:disabled {position:static;box-shadow:none}
 #agreements .agOption {min-height:42px}
 #agreements .agText {scroll-margin-bottom:calc(170px + var(--bottom))}
 @media(max-height:740px){#agreements [data-action=save]{bottom:calc(69px + var(--bottom))}}

@@ -1,7 +1,8 @@
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
 import base64
 import gzip
 import hashlib
+import hmac
 import http.client
 import json
 import os
@@ -63,11 +64,31 @@ def planned_addresses():
                 yield wing, num, side
 
 
-POLICY_VERSION = "2026-12-14"
+POLICY_VERSION = "2026-12-15"
 BIRTHDAY_CHOICE_VERSION = "2026-12-15"
 REQUIRE_ROOM_APPROVAL = os.getenv("REQUIRE_ROOM_APPROVAL") == "1"
 PLANNED_BLOCKS = {(wing,num) for wing,num,_ in planned_addresses()}
 INACTIVE_DAYS = 180
+MOSCOW = timezone(timedelta(hours=3))
+
+
+def local_day(timestamp):
+    return datetime.fromtimestamp(timestamp, MOSCOW).date()
+
+
+def visitor_key(uid):
+    return hmac.digest(TOKEN.encode(), f"usage:{uid}".encode(), "sha256")[:16]
+
+
+def record_visit(db, uid, kind):
+    if DEMO or not TOKEN or type(uid) is not int or uid <= 0:
+        return
+    try:
+        db.execute("""INSERT OR IGNORE INTO daily_visits(day,visitor,kind)
+                      SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM testers WHERE telegram_id=?)""",
+                   (local_day(time.time()).isoformat(),visitor_key(uid),kind,uid))
+    except sqlite3.Error:
+        print("Usage counters unavailable",flush=True)
 
 
 def setup_privacy(db):
@@ -92,6 +113,9 @@ def notices_exist(db):
 
 
 def expire_profiles(db, now):
+    db.execute("DELETE FROM daily_visits WHERE day<?", ((local_day(now)-timedelta(days=29)).isoformat(),))
+    for row in db.execute("SELECT id FROM resident_privacy WHERE last_open<=?", (now-INACTIVE_DAYS*86400,)):
+        db.execute("DELETE FROM daily_visits WHERE visitor=?", (visitor_key(row[0]),))
     db.execute("DELETE FROM room_approvals WHERE expires <= ?", (now,))
     if notices_exist(db):
         db.execute("UPDATE room_removal_notices SET created_at=? WHERE created_at IS NULL",(now,))
@@ -145,6 +169,13 @@ def setup():
         CREATE TABLE IF NOT EXISTS listing_limits (
           resident INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
           last_attempt INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS daily_visits (
+          day TEXT NOT NULL, visitor BLOB NOT NULL, kind TEXT NOT NULL,
+          PRIMARY KEY(day,kind,visitor)) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS usage_since (
+          singleton INTEGER PRIMARY KEY CHECK(singleton=1), day TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS export_limit (
+          singleton INTEGER PRIMARY KEY CHECK(singleton=1), last_attempt INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS birthdays (
           id INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
           day_month TEXT NOT NULL, sent_year INTEGER);
@@ -153,6 +184,7 @@ def setup():
         CREATE INDEX IF NOT EXISTS residents_room ON people(wing,num,side);
         CREATE INDEX IF NOT EXISTS residents_floor ON people((num/100));
         """)
+        db.execute("INSERT OR IGNORE INTO usage_since VALUES (1,?)", (local_day(time.time()).isoformat(),))
         if "share_room" not in {r[1] for r in db.execute("PRAGMA table_info(birthdays)")}:
             db.execute("ALTER TABLE birthdays ADD COLUMN share_room INTEGER NOT NULL DEFAULT 0")
         birthday_columns = {r[1] for r in db.execute("PRAGMA table_info(birthdays)")}
@@ -405,7 +437,7 @@ def agreement_rows(db, wing, num, area, tester_id):
 
 
 def agreement_api(db, data, uid, tester=None):
-    db.execute("BEGIN IMMEDIATE")
+    db.execute("BEGIN" if data.get("action","list")=="list" else "BEGIN IMMEDIATE")
     if tester is None:
         me = db.execute("SELECT wing,num,side FROM people WHERE id=?", (uid,)).fetchone()
     else:
@@ -438,7 +470,7 @@ def agreement_api(db, data, uid, tester=None):
         row = rows.get(topic)
         private = row is not None and "tester_id" in row.keys()
         if data.get("revision") != (row["revision"] if row else None):
-            raise Problem(409,"Пункт изменился. Открой договорённости ещё раз.")
+            raise Problem(409,"Пункт изменился. Обнови его, чтобы увидеть текущий вариант.")
         if action == "propose":
             values = json.dumps(agreement_proposal(topic,data))
             if not row or values != row["choices"] or (tester_id is not None and not private):
@@ -450,6 +482,7 @@ def agreement_api(db, data, uid, tester=None):
                 else:
                     db.execute("INSERT OR REPLACE INTO agreements VALUES (?,?,?,?,?,?,hex(randomblob(16)),?)",
                                (wing,num,area,topic,values,prior,json.dumps([uid])))
+                    record_visit(db,uid,"vote")
                     notify(db,uid,wing,num,area if area in ("a","b") else None,kind,
                            "change" if row else "proposal")
         elif action == "withdraw" and row and tester_id is None:
@@ -468,6 +501,8 @@ def agreement_api(db, data, uid, tester=None):
                            (uid,area,topic,row["choices"],row["prior"],json.dumps([uid])))
             else:
                 votes = set(json.loads(row["votes"])) | {uid}
+                if uid not in json.loads(row["votes"]):
+                    record_visit(db,uid,"vote")
                 db.execute("""UPDATE agreements SET votes=?,prior=?
                               WHERE (wing,num,area,topic)=(?,?,?,?)""",
                            (json.dumps(sorted(votes)),None if len(votes)==total else row["prior"],
@@ -695,6 +730,207 @@ def bathroom_api(db, uid, data):
     return dict(routines=routines, rule=rule)
 
 
+TOPIC_NAMES = ("Тишина и свет", "Гости в комнате", "Личные вещи", "Проветривание",
+               "Ванная", "Посуда", "Продукты")
+PROGRESS_LABELS = {"full":"Все 7", "partial":"Часть тем", "none":"Нет подтверждений", "alone":"Нет соседей"}
+ANSWER_LABELS = {"agreed":"Согласовано всеми", "voted":"Подтверждено лично", "pending":"Ждём ответа",
+                 "empty":"Нет предложения", "alone":"Нет соседей"}
+REPORTS = {"all":"Полный отчёт", "summary":"Сводка", "people":"Жильцы", "groups":"Комнаты и блоки",
+           "topics":"Темы", "wings":"Корпуса", "days":"По дням"}
+
+
+def stats_filters(data):
+    filters = data.get("filters", {})
+    if not isinstance(filters, dict) or set(filters)-{"wing","floor","status","topic","answer","query"}:
+        raise Problem(400, "Проверь фильтры отчёта.")
+    wing, floor = filters.get("wing",""), filters.get("floor",0)
+    status, query = filters.get("status",""), filters.get("query","")
+    topic, answer = filters.get("topic",-1), filters.get("answer","")
+    if (wing not in ("","A","B","C","D","E") or type(floor) is not int or floor not in range(6)
+            or not isinstance(query,str) or len(query)>120 or any(0xd800<=ord(c)<=0xdfff for c in query)
+            or status not in ("","waiting","agreed","available",*PROGRESS_LABELS)
+            or type(topic) is not int or not -1<=topic<len(TOPIC_NAMES)
+            or answer not in ("","confirmed",*ANSWER_LABELS) or (answer and topic<0)):
+        raise Problem(400, "Проверь фильтры отчёта.")
+    return dict(wing=wing,floor=floor,status=status,topic=topic,answer=answer,query=query.strip())
+
+
+def matches_progress(person, filters):
+    status, answers = filters["status"], person["answers"]
+    if status=="waiting" and "pending" not in answers:
+        return False
+    if status=="agreed" and person["agreed"]!=len(TOPIC_NAMES):
+        return False
+    if status=="available" and not (0<person["votes"]==person["eligible"]):
+        return False
+    if status in PROGRESS_LABELS and person["status"]!=status:
+        return False
+    if filters["topic"]>=0 and filters["answer"]:
+        value = answers[filters["topic"]]
+        if filters["answer"]=="confirmed":
+            if value not in ("agreed","voted"):
+                return False
+        elif value!=filters["answer"]:
+            return False
+    query = filters["query"].lower().replace("ё","е")
+    name = f'{person["name"]} {person["id"]} @{person["username"] or ""}'.lower().replace("ё","е")
+    address = re.sub(r"[\s.·-]","",query).translate(str.maketrans("авсдеб","abcdeb"))
+    return query in name or bool(address and address in (person["wing"]+person["room"]).lower())
+
+
+def admin_statistics(db, data):
+    filters = stats_filters(data)
+    wing, floor = filters["wing"], filters["floor"]
+    now = int(time.time())
+    today = local_day(now)
+    first = today-timedelta(days=29)
+    db.execute("BEGIN")
+    since = max(first.isoformat(), db.execute("SELECT day FROM usage_since").fetchone()[0])
+    days = {}
+    for i in range(30):
+        day = (first+timedelta(days=i)).isoformat()
+        known = day>=since and not (wing or floor)
+        default = 0 if known else None
+        days[day] = dict(day=day, registrations=0, start=default, app=default, vote=default)
+    reach = None
+    if not (wing or floor):
+        week = max(since,(today-timedelta(days=6)).isoformat())
+        visits = {"app":set(),"start":set(),"vote":set()}
+        recent = {k:set() for k in visits}
+        for day,visitor,kind in db.execute("SELECT day,visitor,kind FROM daily_visits WHERE day BETWEEN ? AND ?",
+                                           (since,today.isoformat())):
+            if kind not in visits:
+                continue
+            visits[kind].add(visitor)
+            if day>=week:
+                recent[kind].add(visitor)
+            days[day][kind] += 1
+        def audience(period, start):
+            return dict(since=start, start=len(period["start"]), app=len(period["app"]),
+                        vote=len(period["vote"]), unique=len(set().union(*period.values())))
+        reach = audience(visits,since)
+        reach["week"] = audience(recent,week)
+
+    people, members, wings = [], {}, {}
+    totals = dict(total=0, full=0, partial=0, none=0, alone=0, active=0, agreed=0,
+                  waiting=0, available=0, unknown=0, rooms=0, blocks=0, readyRooms=0, readyBlocks=0)
+    rows = db.execute("""SELECT p.id,p.name,p.username,p.wing,p.num,p.side,r.consent_at
+                         FROM people p LEFT JOIN resident_privacy r ON p.id=r.id
+                         WHERE (?='' OR p.wing=?) AND (?=0 OR p.num/100=?)
+                           AND NOT EXISTS (SELECT 1 FROM testers WHERE telegram_id=p.id)
+                         ORDER BY p.wing,p.num,p.side,p.name,p.id""",(wing,wing,floor,floor))
+    for uid,name,username,w,num,side,joined in rows:
+        single = is_single(w,num)
+        room = str(num)+("" if single else side)
+        person = dict(id=uid,name=name,username=username,wing=w,room=room,answers=["alone"]*len(TOPIC_NAMES))
+        people.append(person)
+        for area in (("single",) if single else (side,"block")):
+            members.setdefault((w,num,area),{})[uid] = person
+        if joined is None:
+            totals["unknown"] += 1
+        else:
+            day = local_day(joined).isoformat()
+            if day in days:
+                days[day]["registrations"] += 1
+
+    # Only current votes are needed. Neither version of a private proposal is read.
+    votes = {(w,num,area,topic):set(json.loads(raw)) for w,num,area,topic,raw in db.execute(
+        """SELECT wing,num,area,topic,votes FROM agreements
+           WHERE (?='' OR wing=?) AND (?=0 OR num/100=?)""",(wing,wing,floor,floor))}
+    db.commit()
+
+    topics = [dict(title=name, eligible=0, votes=0, pending=0, groups=0, started=0, agreed=0)
+              for name in TOPIC_NAMES]
+    groups = []
+    for (w,num,area), residents in members.items():
+        block = area=="block"
+        size = len(residents)
+        ids = agreement_topics(area)
+        row = dict(wing=w,room=str(num)+(area if area in ("a","b") else ""),
+                   kind="Блок" if block else "Комната", size=size, total=len(ids),
+                   started=0, agreed=0, counts=[None]*len(TOPIC_NAMES))
+        for i in ids:
+            confirmed = votes.get((w,num,area,i))
+            if size<2:
+                row["counts"][i] = "Нет соседей"
+                continue
+            t = topics[i]
+            t["groups"] += 1
+            t["eligible"] += size
+            if confirmed is None:
+                row["counts"][i] = "Нет предложения"
+                for person in residents.values():
+                    person["answers"][i] = "empty"
+                continue
+            count = len(confirmed.intersection(residents))
+            done = count==size
+            row["counts"][i] = f"{count} из {size}"
+            row["started"] += 1
+            row["agreed"] += int(done)
+            t["started"] += 1
+            t["agreed"] += int(done)
+            t["votes"] += count
+            t["pending"] += size-count
+            for uid,person in residents.items():
+                person["answers"][i] = "agreed" if done else "voted" if uid in confirmed else "pending"
+        groups.append(row)
+        totals["blocks" if block else "rooms"] += 1
+        totals["readyBlocks" if block else "readyRooms"] += int(row["agreed"]==row["total"])
+
+    for p in people:
+        answers = p["answers"]
+        p["eligible"] = len(answers)-answers.count("alone")
+        p["agreed"] = answers.count("agreed")
+        p["votes"] = p["agreed"]+answers.count("voted")
+        p["status"] = ("full" if p["votes"]==len(answers) else "partial" if p["votes"] else
+                       "none" if p["eligible"] else "alone")
+        w = wings.setdefault(p["wing"],dict(wing=p["wing"],total=0,full=0,partial=0,none=0,alone=0,
+                                            active=0,agreed=0,waiting=0,available=0))
+        for summary in (w,totals):
+            summary["total"] += 1
+            summary[p["status"]] += 1
+            summary["active"] += int(p["votes"]>0)
+            summary["waiting"] += int("pending" in answers)
+            summary["agreed"] += int(p["agreed"]==len(answers))
+            summary["available"] += int(0<p["eligible"]==p["votes"])
+    return dict(at=now, filters=filters, summary=totals, topics=topics, groups=groups,
+                people=[p for p in people if matches_progress(p,filters)], wings=list(wings.values()),
+                days=list(days.values()), reach=reach, answers=ANSWER_LABELS, statuses=PROGRESS_LABELS)
+
+
+def admin_report(db, data, uid):
+    if DEMO or uid!=ADMIN_TELEGRAM_ID or uid<=0:
+        raise Problem(403, "Выгрузка доступна только администратору.")
+    fmt, section = data.get("format"), data.get("section")
+    if (data.get("confirm") is not True or set(data)-{"filters","confirm","section","format"}
+            or fmt not in ("xlsx","csv") or not isinstance(section,str) or section not in REPORTS
+            or (fmt=="xlsx") != (section=="all")):
+        raise Problem(400, "Выбери формат и состав отчёта.")
+    stats_filters(data)
+    db.execute("BEGIN IMMEDIATE")
+    if not db.execute("SELECT 1 FROM people WHERE id=?", (uid,)).fetchone():
+        raise Problem(403, "Сначала заверши регистрацию.")
+    now = int(time.time())
+    previous = db.execute("SELECT last_attempt FROM export_limit").fetchone()
+    if previous and now<previous[0]+10:
+        raise Problem(429,"Недавно уже запрашивали файл. Повтори через несколько секунд.")
+    db.execute("INSERT OR REPLACE INTO export_limit VALUES (1,?)",(now,))
+    db.commit()
+    stats = admin_statistics(db,data)
+    import bot
+    try:
+        bot.send_report(uid,stats,fmt,section)
+    except bot.HTTPError as error:
+        if error.code in (400,403):
+            raise Problem(403,"Открой личный чат с ботом, нажми /start и повтори отправку.")
+        if error.code==429:
+            raise Problem(429,"Telegram ограничил отправку. Попробуй позже.")
+        raise Problem(502,"Telegram не подтвердил отправку. Проверь личный чат с ботом.")
+    except (OSError,ValueError,bot.HTTPException):
+        raise Problem(502,"Отправка не подтверждена. Проверь личный чат с ботом перед повтором.")
+    return {"ok":True}
+
+
 def api(db, route, data, user):
     uid = user["id"]
     tester = tester_account(db, user)
@@ -707,6 +943,7 @@ def api(db, route, data, user):
                          for wing,num,side in planned_addresses() if wing==data.get("wing")]}
     if route == "remove-profile":
         db.execute("BEGIN IMMEDIATE")
+        db.execute("DELETE FROM daily_visits WHERE visitor=?", (visitor_key(uid),))
         db.execute("DELETE FROM room_approvals WHERE id=?",(uid,))
         db.execute("DELETE FROM people WHERE id=?",(uid,))
         if notices_exist(db):
@@ -781,9 +1018,13 @@ def api(db, route, data, user):
                 "shareRoom":share_room,"shareTag":bool(tag),"sharePhoto":share_photo}
     if route == "agreements":
         return agreement_api(db, data, uid, tester)
-    if route in ("admin-list", "evict", "resolve-capacity","approve-room"):
-        if uid != ADMIN_TELEGRAM_ID:
+    if route in ("admin-list", "admin-stats", "admin-export", "evict", "resolve-capacity","approve-room"):
+        if uid != ADMIN_TELEGRAM_ID or uid<=0 or DEMO:
             raise Problem(403, "Доступно только администратору.")
+        if route == "admin-stats":
+            return admin_statistics(db,data)
+        if route == "admin-export":
+            return admin_report(db,data,uid)
         if route == "approve-room":
             target = data.get("id")
             if not REQUIRE_ROOM_APPROVAL or type(target) is not int or not 0 < target < 2**53 or target==uid:
@@ -818,6 +1059,7 @@ def api(db, route, data, user):
                                  (target, *room))
             if not removed.rowcount:
                 raise Problem(409, "Жилец уже покинул эту комнату.")
+            db.execute("DELETE FROM daily_visits WHERE visitor=?", (visitor_key(target),))
             return {"ok": True}
         rows = db.execute("SELECT id,name,wing,num,side FROM people ORDER BY wing,num,side,name,id")
         return {"people": [dict(row) for row in rows], "conflicts": conflicts(db),"approvals":REQUIRE_ROOM_APPROVAL}
@@ -947,6 +1189,8 @@ def api(db, route, data, user):
         me = dict(id=uid, name=name, username=profile[1], photo=profile[2],
                   wing=wing, num=num, side=side, capacity=None)
         return resident_state(db, uid, me, tester_id=uid)
+    if route=="state":
+        record_visit(db,uid,"app")
     if registered and route in ("state","join"):
         db.execute("UPDATE resident_privacy SET last_open=? WHERE id=?",(int(time.time()),uid))
     old = db.execute("SELECT name,username,photo FROM people WHERE id=?", (uid,)).fetchone()
@@ -1004,9 +1248,9 @@ def load_assets():
     assets = {
         "/"+name: ((root/name).read_bytes(), mime)
         for names,mime in [
-            (("app.js","sky.js","market.js","map.js","agreements.js","bathroom.js","telegram-web-app.js"),"text/javascript"),
+            (("app.js","admin.js","sky.js","market.js","map.js","agreements.js","bathroom.js","telegram-web-app.js"),"text/javascript"),
             (("disk-day.webp","disk-night.webp"),"image/webp"),
-            (("style.css","map.css","agreements.css","bathroom.css"),"text/css"),
+            (("style.css","admin.css","map.css","agreements.css","bathroom.css"),"text/css"),
         ]
         for name in names
     }

@@ -235,9 +235,26 @@ input[type=checkbox] {width:21px;height:21px;margin:0;accent-color:var(--action)
 .person+.person::before {left:72px}
 #roomList .roomCard+.roomCard::before {left:14px}
 #roomPeople p:empty {display:none}
-.overflowNotice {padding:16px; border-radius:16px; margin:12px 0; background:var(--tint); color:var(--tint-ink)}
-.overflowNotice p {margin:5px 0; font-size:14px}
-.overflowNotice button {margin-right:12px; color:inherit}
+.overflowNotice {padding:14px;border-radius:16px;margin:12px 0;background:var(--field)}
+.overflowMessage,.overflowActions button,.overflowMessage>span {display:flex;align-items:center}
+.overflowMessage {gap:12px;margin:0 2px 13px}
+.overflowNotice svg {width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.overflowMessage>span {justify-content:center;flex:none;width:40px;height:40px;border-radius:13px;background:var(--tint);color:var(--tint-ink)}
+.overflowMessage svg {width:23px;height:23px}
+.overflowMessage strong {font-weight:680;letter-spacing:-.02em;font-size:17px}
+.overflowMessage p {margin-top:2px;font-size:13px;line-height:1.35;color:var(--muted)}
+.overflowActions {display:grid;grid-template-columns:1fr 1.24fr;gap:8px}
+.overflowActions button {min-height:44px;justify-content:center;gap:7px;padding:8px 5px;background:var(--soft);border-radius:12px;font-size:14px;font-weight:630;line-height:1.25}
+.overflowActions button:active {background:var(--line)}
+@media(hover:hover) {.overflowActions button:hover {background:var(--tint);color:var(--tint-ink)}}
+@media(max-width:365px) {
+  .overflowActions {grid-template-columns:1fr 1.32fr;gap:6px}
+  .overflowActions button {font-size:13px;gap:4px;padding-inline:3px}
+  .overflowActions svg {width:16px;height:16px}
+  .overflowMessage {gap:9px}
+  .overflowMessage>span {width:34px;height:34px}
+}
+@media(max-width:345px) {.overflowActions svg {display:none}}
 
 /* Floor directory */
 #explore fieldset {margin-bottom:14px}
@@ -392,7 +409,7 @@ dialog::backdrop {background:#1011168a}
 #adminConfirmText {font-size:15px;color:var(--muted);margin:7px 0 20px}
 #adminConfirm button[value=cancel] {background:var(--soft)}
 #adminConfirmAction.danger {background:#b0301b;color:white}
-.adminTabs {display:grid;grid-template-columns:1fr 1.3fr}
+.adminTabs {display:grid;grid-template-columns:.75fr 1.05fr 1.35fr}
 .adminTabs button {display:flex;align-items:center;justify-content:center;gap:5px;min-height:44px}
 .adminTabs .countBadge {padding:2px 6px;border-radius:20px;background:var(--paper);min-width:22px}
 .adminTabs .active .countBadge {color:var(--tint-ink);background:var(--tint)}
@@ -427,6 +444,7 @@ dialog::backdrop {background:#1011168a}
 }
 @media(max-width:355px) {
   .adminTabs button,.approvalActions button,.adminCapacityActions button {font-size:13px;gap:3px}
+  .adminTabs .countBadge {min-width:16px;padding:2px 3px}
   .adminCapacityActions,.approvalActions {gap:6px}
   .adminResident {gap:8px}
   .adminResident .avatar {width:32px;height:32px;font-size:12px}

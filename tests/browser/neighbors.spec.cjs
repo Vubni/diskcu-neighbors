@@ -46,7 +46,7 @@ async function start(page, user) {
 
 async function join(request, user, block, wing = "A", side = "a") {
   const response = await request.post("/api/join", {
-    data: { wing, num: block, side, capacity: 3, consent: "2026-12-14" },
+    data: { wing, num: block, side, capacity: 3, consent: "2026-12-15" },
     headers: { Authorization: "tma " + signedInitData(user) },
   });
   await expect(response).toBeOK();

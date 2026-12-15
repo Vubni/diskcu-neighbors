@@ -1,4 +1,5 @@
 import argparse
+import csv
 import html
 import io
 import re
@@ -15,12 +16,14 @@ import server
 import json
 import os
 import time
+import zipfile
+from xml.etree import ElementTree as ET
 from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
 TOKEN = os.environ["BOT_TOKEN"]
-URL = os.environ["APP_URL"]
+URL = os.getenv("APP_URL","")
 
 
 def call(method, *, uploads=None, request_timeout=40, **params):
@@ -34,7 +37,10 @@ def call(method, *, uploads=None, request_timeout=40, **params):
         if not uploads:
             uploads = {"card": CARD_PATH.read_bytes()}
         for key, image in uploads.items():
-            filename, media_type = ("birthday.png","image/png") if key=="card" else (key+".jpg","image/jpeg")
+            if key=="document":
+                filename, media_type, image = image
+            else:
+                filename, media_type = ("birthday.png","image/png") if key=="card" else (key+".jpg","image/jpeg")
             body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"; filename="{filename}"\r\nContent-Type: {media_type}\r\n\r\n'.encode())
             body.extend(image)
             body.extend(b"\r\n")
@@ -46,11 +52,172 @@ def call(method, *, uploads=None, request_timeout=40, **params):
                   data=bytes(body), headers={"Content-Type":mime})
     with urlopen(req, timeout=request_timeout) as response:
         payload = json.load(response)
-        expected = {"sendMediaGroup": list, "getUpdates": list, "getChat": dict, "sendMessage": dict,
+        expected = {"sendMediaGroup": list, "getUpdates": list, "getChat": dict, "sendMessage": dict, "sendDocument": dict,
                     "getUserProfilePhotos": dict, "getFile": dict, "sendPhoto": dict, "editMessageMedia": dict}.get(method, bool)
-        if not isinstance(payload, dict) or not isinstance(payload.get("result"), expected):
+        if not isinstance(payload, dict) or payload.get("ok") is False or not isinstance(payload.get("result"), expected):
             raise ValueError("Unexpected Telegram response")
         return payload["result"]
+
+
+REPORT_HEADERS = {
+    "summary": ("Показатель", "Значение"),
+    "people": ("Имя", "Имя пользователя", "Telegram ID", "Корпус", "Комната", "Участие",
+               "Подтверждено лично", "Доступно тем", "Согласовано всеми", "Ждём ответа", *server.TOPIC_NAMES),
+    "groups": ("Корпус", "Тип", "Номер", "Жильцов", "Всего тем", "Предложено", "Согласовано", *server.TOPIC_NAMES),
+    "topics": ("Тема", "Доступно жильцам", "Подтвердили", "Ждём ответа", "Без предложения",
+               "Групп с соседями", "С предложением", "Согласовали все"),
+    "wings": ("Корпус", "Жильцов", "Участвуют", "Все 7 лично", "Часть тем", "Без подтверждений",
+              "Нет соседей", "Ждём ответа", "Все доступные", "Все 7 согласованы"),
+    "days": ("Дата, МСК", "Новые профили", "Запускали бота", "Открывали приложение", "Подтверждали пункты"),
+}
+
+
+def report_rows(stats, section):
+    s, f = stats["summary"], stats["filters"]
+    if section=="summary":
+        yield "Срез на", datetime.fromtimestamp(stats["at"],server.MOSCOW).strftime("%d.%m.%Y %H:%M МСК")
+        yield "Корпус", f["wing"] or "Все"
+        yield "Этаж", f["floor"] or "Все"
+        yield "Зарегистрировано жильцов", s["total"]
+        yield "Действующие профили за последние 30 дней", sum(d["registrations"] for d in stats["days"])
+        yield "Дата регистрации неизвестна", s["unknown"]
+        if stats["reach"]:
+            reach = stats["reach"]
+            yield "Начало периода учёта запусков", reach["since"]
+            yield "Уникальных пользователей бота и приложения", reach["unique"]
+            yield "Запустили бота командой /start", reach["start"]
+            yield "Открыли приложение", reach["app"]
+            yield "Предложили или подтвердили пункт", reach["vote"]
+        yield "Подтвердили хотя бы одну тему", s["active"]
+        yield "Лично подтвердили все 7 тем", s["full"]
+        yield "Лично подтвердили часть тем", s["partial"]
+        yield "Лично подтвердили все доступные темы", s["available"]
+        yield "Без подтверждений при наличии соседей", s["none"]
+        yield "Нет зарегистрированных соседей", s["alone"]
+        yield "Ждём ответа хотя бы по одной теме", s["waiting"]
+        yield "Все 7 тем согласованы с соседями", s["agreed"]
+        yield "Комнаты с жильцами", s["rooms"]
+        yield "Комнаты с согласованными условиями по всем темам", s["readyRooms"]
+        yield "Блоки с жильцами", s["blocks"]
+        yield "Блоки с согласованными условиями по всем темам", s["readyBlocks"]
+        yield "Строк на листе «Жильцы» с учётом фильтров", len(stats["people"])
+        if f["status"]:
+            yield "Фильтр участия", {**server.PROGRESS_LABELS, "waiting":"Ждём ответа",
+                "agreed":"Согласованы все 7","available":"Все доступные"}[f["status"]]
+        if f["topic"]>=0:
+            yield "Выбранная тема", server.TOPIC_NAMES[f["topic"]]
+            yield "Статус по теме", {**server.ANSWER_LABELS,"confirmed":"Есть подтверждение",
+                                     "":"Все"}[f["answer"]]
+        if f["query"]:
+            yield "Поиск по жильцам", "Применён"
+    elif section=="people":
+        for p in stats["people"]:
+            yield (p["name"], p["username"] or "", str(p["id"]), p["wing"], p["room"],
+                   server.PROGRESS_LABELS[p["status"]], p["votes"], p["eligible"], p["agreed"],
+                   p["answers"].count("pending"), *(server.ANSWER_LABELS[v] for v in p["answers"]))
+    elif section=="groups":
+        for g in stats["groups"]:
+            yield (g["wing"],g["kind"],g["room"],g["size"],g["total"],g["started"],g["agreed"],*g["counts"])
+    elif section=="topics":
+        for t in stats["topics"]:
+            yield (t["title"],t["eligible"],t["votes"],t["pending"],t["eligible"]-t["votes"]-t["pending"],
+                   t["groups"],t["started"],t["agreed"])
+    elif section=="wings":
+        for w in stats["wings"]:
+            yield tuple(w[k] for k in ("wing","total","active","full","partial","none","alone",
+                                       "waiting","available","agreed"))
+    elif section=="days":
+        for d in stats["days"]:
+            yield d["day"],d["registrations"],d["start"],d["app"],d["vote"]
+
+
+def report_value(value):
+    if not isinstance(value,str):
+        return value
+    return re.sub(r"[\x00-\x1f\ud800-\udfff\ufffe\uffff]", " ", value)[:32767]
+
+
+def csv_value(value):
+    value = report_value(value)
+    if isinstance(value,str) and value.lstrip(" \ufeff\u200b").startswith(("=","+","-","@","＝","＋","－","＠")):
+        return "'"+value
+    return value
+
+
+def fill_report_sheet(content, stats, section):
+    # The empty workbook supplies fonts, widths, headings and print settings.
+    ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    root = ET.fromstring(content)
+    rows = root.find(ns+"sheetData")
+    template = rows.find(ns+"row[@r='6']")
+    styles = {cell.get("r")[:-1]:cell.get("s","0") for cell in template}
+    rows.remove(template)
+    last = 5
+    for last,values in enumerate(report_rows(stats,section),6):
+        attrs = dict(r=str(last),ht="14",customHeight="1")
+        if section=="people" and len(values[0])>30:
+            attrs["ht"] = str(14*min(28,1+len(values[0])//28))
+        row = ET.SubElement(rows,ns+"row",attrs)
+        for i,value in enumerate(values):
+            if value is None:
+                continue
+            col = chr(66+i)
+            cell = ET.SubElement(row,ns+"c",r=col+str(last),s=styles[col])
+            if section=="days" and i==0:
+                value = (datetime.fromisoformat(value)-datetime(1899,12,30)).days
+            if type(value) is int:
+                ET.SubElement(cell,ns+"v").text = str(value)
+            else:
+                cell.set("t","inlineStr")
+                part = ET.SubElement(cell,ns+"is")
+                ET.SubElement(part,ns+"t").text = report_value(value)
+    tail = chr(65+len(REPORT_HEADERS[section]))+str(last)
+    dimension = root.find(ns+"dimension")
+    if dimension is not None:
+        dimension.set("ref","A1:"+tail)
+    if last>5 and section!="summary":
+        root.insert(list(root).index(rows)+1, ET.Element(ns+"autoFilter",ref="B5:"+tail))
+    return ET.tostring(root, encoding="utf-8", xml_declaration=True)
+
+
+def report_file(stats, fmt, section):
+    if fmt=="csv":
+        output = io.StringIO(newline="")
+        writer = csv.writer(output,delimiter=";",quoting=csv.QUOTE_ALL)
+        writer.writerow(REPORT_HEADERS[section])
+        writer.writerows(map(csv_value,row) for row in report_rows(stats,section))
+        return output.getvalue().encode("utf-8-sig")
+    output = io.BytesIO()
+    sheets = {f"xl/worksheets/sheet{i}.xml":key for i,key in enumerate(REPORT_HEADERS,1)}
+    with zipfile.ZipFile(server.ROOT/"static"/"report-template.xlsx") as template, \
+            zipfile.ZipFile(output,"w",compression=zipfile.ZIP_DEFLATED) as book:
+        for path in template.namelist():
+            content = template.read(path)
+            if path in sheets:
+                content = fill_report_sheet(content,stats,sheets[path])
+            book.writestr(path,content)
+    return output.getvalue()
+
+
+def send_report(uid, stats, fmt, section):
+    if uid!=server.ADMIN_TELEGRAM_ID or uid<=0 or server.DEMO:
+        raise ValueError("Administrator required")
+    timestamp = datetime.fromtimestamp(stats["at"],server.MOSCOW)
+    filename = f"disk-{section}-{timestamp:%Y%m%d-%H%M}.{fmt}"
+    mime = ("text/csv" if fmt=="csv" else "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    filters = stats["filters"]
+    scope = ("Корпус "+filters["wing"] if filters["wing"] else "Все корпуса")
+    if filters["floor"]:
+        scope += f', {filters["floor"]} этаж'
+    caption = f'{server.REPORTS[section]} · {timestamp:%d.%m.%Y %H:%M} МСК\n{scope}'
+    if section in ("people","all"):
+        caption += f'\nЖильцов в выборке — {len(stats["people"])}. Файл содержит персональные данные.'
+    document = report_file(stats,fmt,section)
+    sent = call("sendDocument",chat_id=uid,caption=caption,request_timeout=25,
+                uploads={"document":(filename,mime,document)})
+    if (not isinstance(sent,dict) or not sent.get("message_id") or not isinstance(sent.get("chat"),dict)
+            or sent["chat"].get("id")!=uid or sent["chat"].get("type")!="private"):
+        raise ValueError("No matching delivery receipt")
 
 
 def send_listing(user, kind, amount, wing, fields, images):
@@ -314,6 +481,12 @@ def launch_agreements(db, *, enqueue=False):
         return count
 
 
+def app_target(target):
+    url = urlsplit(URL)
+    query = [(key,value) for key,value in parse_qsl(url.query,keep_blank_values=True) if key!="open"]
+    return url._replace(query=urlencode([*query,("open",target)])).geturl()
+
+
 def notice_message(rows):
     parts, buttons = [], []
     for row in rows:
@@ -322,9 +495,7 @@ def notice_message(rows):
         mark = {"ready":"✅","launch":"🏡","joined":"👋","reset":"🔄","change":"✏️"}.get(event,"💬")
         parts.append(f"{mark} <b>{html.escape(title)}</b>\n\n{html.escape(body)}")
         target = {"agreement":"room","block":"block","neighbor":"neighbors"}[kind]
-        url = urlsplit(URL)
-        query = urlencode([*parse_qsl(url.query,keep_blank_values=True),("open",target)])
-        button = dict(text=label,web_app={"url":url._replace(query=query).geturl()})
+        button = dict(text=label,web_app={"url":app_target(target)})
         if event=="ready":
             button["style"]="success"
         elif kind!="neighbor":
@@ -388,6 +559,8 @@ def deliver_notices(db, limit=8):
 
 
 def run():
+    if not URL:
+        raise SystemExit("Set APP_URL")
     backlog = False
     next_check = 0
     offset = 0
@@ -404,16 +577,26 @@ def run():
                 msg = update.get("message",{})
                 command = (msg.get("text","").split() or [""])[0].split("@")[0]
                 if msg.get("chat",{}).get("type") == "private" and command in ("/start","/birthday"):
+                    buttons = [[{"text":"Найти соседей","web_app":{"url":URL}}]]
+                    if command=="/start":
+                        try:
+                            with closing(server.connect()) as db, db:
+                                server.record_visit(db,msg["chat"]["id"],"start")
+                        except sqlite3.Error:
+                            print("Usage counters unavailable",flush=True)
+                        buttons.append([{"text":"Договорённости","web_app":{"url":app_target("agreements")}}])
+                        if msg["text"].split()[1:]==["agreements"]:
+                            buttons.reverse()
                     try:
                         call("sendMessage",chat_id=msg["chat"]["id"],
                              parse_mode="HTML",
                              text=("Открой «Мой профиль» → «День рождения». Там можно проверить дату, добавить @username, комнату и аватарку в поздравление во «Флудилке» или отключить поздравления."
                                    if command == "/birthday" else "<b>Кто живёт рядом?</b> 👋\n\n"
-                                   "Укажи свою комнату, чтобы найти соседей и договориться о быте.\n\n"
+                                   "Укажи свою комнату, чтобы найти соседей. В «Договорённостях» можно предложить правило или ответить на предложение соседа.\n\n"
                                    "Для <b>A · 302а</b> выбери A, введи 302 и отметь a.\n\n"
                                    f'<a href="{html.escape(URL.rstrip("/") + "/rules")}">Правила и помощь</a> · '
                                    f'<a href="{html.escape(URL.rstrip("/") + "/privacy")}">О данных</a>'),
-                             reply_markup={"inline_keyboard":[[{"text":"Найти соседей","web_app":{"url":URL}}]]})
+                             reply_markup={"inline_keyboard":buttons})
                     except HTTPError as err:
                         if err.code not in (400, 403):
                             raise

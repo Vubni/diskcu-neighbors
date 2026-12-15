@@ -3,6 +3,7 @@ import io
 import os
 import tempfile
 import unittest
+from contextlib import closing
 from unittest.mock import call, patch
 from urllib.error import HTTPError, URLError
 
@@ -50,7 +51,23 @@ class BotTest(unittest.TestCase):
         self.assertEqual(reply.args, ("sendMessage",))
         self.assertEqual(reply.kwargs["chat_id"], 7)
         self.assertEqual(reply.kwargs["reply_markup"]["inline_keyboard"][0][0]["web_app"]["url"], TEST_URL)
+        self.assertEqual(reply.kwargs["reply_markup"]["inline_keyboard"][1][0]["web_app"]["url"], TEST_URL+"?open=agreements")
         self.assertEqual(next_poll.kwargs["offset"], 13)
+
+    def test_announcement_opens_agreements_and_counts_one_person_per_day(self):
+        updates = [private_update(i,"/start agreements") for i in (27,28)]
+        with patch.object(self.bot,"call",side_effect=[True,True,updates,True,True,StopPolling]) as telegram, \
+                tempfile.TemporaryDirectory() as root, \
+                patch.multiple(self.bot.server,DB=root+"/visits.sqlite",TOKEN="test-visit",DEMO=False):
+            self.bot.server.setup()
+            with self.assertRaises(StopPolling):
+                self.bot.run()
+            with closing(self.bot.server.connect()) as db:
+                self.assertEqual(db.execute("SELECT COUNT(*) FROM daily_visits WHERE kind='start'").fetchone()[0],1)
+            for reply in telegram.call_args_list[3:5]:
+                first = reply.kwargs["reply_markup"]["inline_keyboard"][0][0]
+                self.assertEqual(first["text"],"Договорённости")
+                self.assertEqual(first["web_app"]["url"],TEST_URL+"?open=agreements")
 
     def test_blocked_chat_advances_offset_and_does_not_stop_later_updates(self):
         updates = [private_update(25, "/start", chat_id=1), private_update(26, "/start", chat_id=2)]
