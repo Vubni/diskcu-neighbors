@@ -248,6 +248,19 @@ class ApiTest(unittest.TestCase):
         self.assertIsNone(self.post("lookup", {**ROOM, "num": 505})["capacity"])
         self.assertEqual(self.post("lookup", {**ROOM, "num": 205})["capacity"], 2)
 
+    def test_admin_statistics_and_export_are_private(self):
+        self.join(1,capacity=2)
+        for route in ("admin-stats","admin-export"):
+            self.post(route, user_id=ADMIN, expected=403)
+            self.post(route, {"id":ADMIN}, expected=403)
+            status, _, _ = self.request("/api/"+route,b"{}",{"Content-Type":"application/json"})
+            self.assertEqual(status,401)
+        self.join(ADMIN)
+        self.assertEqual(self.post("admin-stats",user_id=ADMIN)["summary"]["total"],2)
+        self.assertEqual(self.request("/report-template.xlsx")[0],404)
+        self.post("admin-export",{"confirm":True,"format":"csv","section":"people","chat_id":123},
+                  user_id=ADMIN,expected=400)
+
     def test_admin_resolves_current_conflicts_and_rejects_stale_requests(self):
         self.post("admin-list", user_id=ADMIN, expected=403)
         self.join(ADMIN, {**ROOM, "wing": "C"}, 2)

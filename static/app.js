@@ -101,19 +101,20 @@ async function api(route, data={}, signal) {
   if(route==='state' && signal)headers['X-Launch-Id']=launchId;
   const controller=new AbortController();
   const abort=()=>controller.abort();
-  const timer=setTimeout(abort,route==='market'?60000:12000);
+  const timer=setTimeout(abort,route==='market'?60000:route==='admin-export'?35000:12000);
   signal?.addEventListener('abort',abort);
   const changesRooms=['join','resize','remove-profile','evict','resolve-capacity'].includes(route);
   const writing=changesRooms || ['activity','market','birthday'].includes(route) || (['agreements','bathroom'].includes(route) && data.action);
   try{
     const response=await fetch('/api/'+route,{method:'POST',headers,body:JSON.stringify(data),signal:controller.signal});
     const result=await response.json();
-    if(!response.ok)throw Error(result.error||'Не удалось загрузить данные. Попробуй ещё раз.');
+    if(!response.ok)throw Object.assign(Error(result.error||'Не удалось загрузить данные. Попробуй ещё раз.'),{status:response.status});
     return result;
   }catch(error){
     if(signal?.aborted)throw error;
     if(controller.signal.aborted || error instanceof TypeError || error instanceof SyntaxError){
       if(route==='market')throw Error('Не удалось подтвердить публикацию. Проверь топик перед повтором.');
+      if(route==='admin-export')throw Error('Нет подтверждения отправки. Перед повтором проверь личный чат с ботом.');
       throw Error(writing?'Не удалось подтвердить сохранение. Проверь данные при следующем открытии.':
         'Нет ответа от сервера. Проверь соединение и попробуй ещё раз.');
     }
@@ -204,7 +205,7 @@ form.onsubmit=async e=>{
     return;
   }
   if(sameBlock && data.side===old.side){error.textContent='Это уже твоя комната.';return;}
-  if($('privacyConsent').checked)data.consent='2026-12-14';
+  if($('privacyConsent').checked)data.consent='2026-12-15';
   if(checked && !$('capacityRow').hidden && !form.elements.beds.value){
     error.textContent='Укажи число мест в комнате.';
     $('capacity').querySelector('input').focus();return;
@@ -230,15 +231,17 @@ form.onsubmit=async e=>{
       $('submit').scrollIntoView({block:'nearest'});
       return;
     }
+    const toAgreements=!state.me && new URLSearchParams(location.search).get('open')==='agreements';
     const result=await api('join',{...data,capacity});
     state=result;
     resetDirectory();
     closeRoomSearch();
     $('occupiedOnly').checked=false;
     wing=state.me.wing;floor=Math.floor(state.me.num/100);
-    dashboard();showPage('profile');
-    $('joined').hidden=false;
+    dashboard();
     if(typeof agreements!=='undefined')agreements.clearDrafts();
+    if(toAgreements)openNotice('agreements');
+    else {showPage('profile');$('joined').hidden=false;}
   } catch(err){
     error.textContent=err.message;
     $('addressHelp').hidden=false;
@@ -256,18 +259,19 @@ function updateAgreementEntry(){
   const block=state.neighbors.filter(p=>p.wing===m.wing && p.num===m.num);
   const roommates=block.some(p=>m.single || p.side===m.side);
   const pending=state.agreementPending||{}, counts=state.agreementCount||{};
-  const scope=tab===1 || (!roommates && !m.single && !state.tester && !counts.room)?'block':'room';
+  const scope=tab===1 || (block.length && !roommates && !m.single && !state.tester && !counts.room)?'block':'room';
   const progress=state.agreementProgress?.[scope]||{};
   const ready=!!progress.total && progress.done===progress.total;
   const first=!progress.started && !counts[scope];
-  entry.hidden=demo || tab===2 || !(state.tester || block.length || counts.room || counts.block);
+  const alone=!state.tester && !block.length && first;
+  entry.hidden=demo || tab===2;
   entry.classList.toggle('awaitingResponse',!!pending[scope]);
-  entry.classList.toggle('firstAgreement',first);
+  entry.classList.toggle('firstAgreement',first && !alone);
   entry.classList.toggle('agReady',ready);
   const group=scope==='room'?'Для комнаты':'Для блока';
   entry.querySelector('strong').textContent=ready?'Все договорились':first?'Договорённости':
     pending[scope]?'Посмотреть предложения':'Наши договорённости';
-  entry.querySelector('small').textContent=group+' · '+(ready?'Смотреть итог':
+  entry.querySelector('small').textContent=alone?'Посмотреть темы, пока ждёшь соседей':group+' · '+(ready?'Смотреть итог':
     pending[scope]?'Ждут ответа · '+pending[scope]:first?'Выбрать тему':
     progress.total?'Обсудили '+progress.done+' из '+progress.total:'Открыть архив');
   for(const button of $('tabs').children){
@@ -635,7 +639,8 @@ function updateOverflow(){
   const occupied=m?ownOccupancy(m):0;
   $('overfull').hidden=demo || state.tester || !m || occupied<=m.capacity || !['directory','profile'].includes(activePage);
   if($('overfull').hidden)return;
-  $('overflowCount').textContent='Занято '+occupancyRatio(occupied,m.capacity)+'. Проверь, правильно ли указана комната.';
+  const residents={one:'жилец',few:'жильца',many:'жильцов'}[new Intl.PluralRules('ru').select(occupied)];
+  $('overflowCount').textContent=occupied+' '+residents+' на '+m.capacity+' места';
 }
 $('move').onclick=edit;
 const capacityDialog=$('capacityDialog'), resizeForm=$('resizeForm');
@@ -778,6 +783,8 @@ async function openNotice(target){
       retry.onclick=()=>{status.replaceChildren();openNotice(target);};
       status.replaceChildren(error.message+' ',retry);
     }finally{openingNotice=false;}
+  }else if(target==='agreements'){
+    $('agreementEntry').click();
   }else if(target==='block'||target==='room'){
     if(typeof agreements==='undefined')return showModuleError('договорённости');
     agreements.open(state.me.single?'room':target);
@@ -1065,9 +1072,33 @@ async function openRoom(room){
 }
 $('backRoom').onclick=()=>showPage('explore');
 let adminPeople=[], adminConflicts=[], adminTab=null, adminLoading=false;
+let statsModule;
+async function openAdminStats(){
+  const section=$('adminStats');
+  if(!state.admin || demo || !state.me)return;
+  try{
+    if(!statsModule){
+      const style=document.createElement('link');
+      style.rel='stylesheet';style.href=section.dataset.style;
+      const loaded=new Promise((resolve,reject)=>{
+        style.onload=resolve;
+        style.onerror=()=>{style.remove();reject();};
+      });
+      document.head.append(style);
+      statsModule=Promise.all([import(section.dataset.script),loaded]);
+    }
+    const [stats]=await statsModule;
+    if(adminTab==='stats' && $('adminPanel').open)stats.open();
+  }catch{
+    statsModule=null;
+    $('statsTime').textContent='Не удалось загрузить статистику.';
+    $('statsRefresh').onclick=openAdminStats;
+  }
+}
 function showAdminTab(tab){
   adminTab=tab;
   for(const [name,button,section] of [
+    ['stats',$('adminStatsTab'),$('adminStats')],
     ['conflicts',$('adminConflictsTab'),$('capacityConflicts')],
     ['residents',$('adminResidentsTab'),$('adminResidents')]
   ]){
@@ -1076,6 +1107,8 @@ function showAdminTab(tab){
     button.setAttribute('aria-pressed',String(selected));
     section.hidden=!selected;
   }
+  if(tab==='stats')openAdminStats();
+  if(tab==='residents')renderAdmin();
 }
 function updateAdminCounts(){
   for(const [tab,label,total] of [
@@ -1090,6 +1123,7 @@ function updateAdminCounts(){
 }
 $('adminConflictsTab').onclick=()=>showAdminTab('conflicts');
 $('adminResidentsTab').onclick=()=>showAdminTab('residents');
+$('adminStatsTab').onclick=()=>showAdminTab('stats');
 function confirmAdmin(title,target,text,action,danger=false){
   const dialog=$('adminConfirm');
   if(dialog.open)return false;
@@ -1135,7 +1169,7 @@ function evictButton(resident,status,onEvicted){
   };
   return button;
 }
-function renderAdmin(){
+function renderAdmin(limit=40){
   const list=$('adminList'), query=$('adminSearch').value.trim().toLowerCase();
   list.replaceChildren();
   updateAdminCounts();
@@ -1143,6 +1177,13 @@ function renderAdmin(){
     const room=profileRoomNumber(resident);
     const searchText=[resident.name,resident.id,resident.wing+room,resident.wing+' '+room].join(' ').toLowerCase();
     if(!searchText.includes(query) && !addressQuery(resident.wing+room).includes(addressQuery(query)))continue;
+    if(list.childElementCount===limit){
+      const more=document.createElement('button');
+      more.className='link';more.type='button';more.textContent='Показать ещё';
+      more.onclick=()=>renderAdmin(limit+40);
+      list.append(more);
+      break;
+    }
     const row=document.createElement('div'), info=document.createElement('div');
     const name=document.createElement('strong'), address=document.createElement('small');
     row.className='adminResident';
@@ -1219,7 +1260,7 @@ function renderConflicts(){
     list.append(row);
   }
 }
-$('adminSearch').oninput=renderAdmin;
+$('adminSearch').oninput=()=>renderAdmin();
 async function loadAdmin(){
   if(adminLoading)return;
   adminLoading=true;
@@ -1232,8 +1273,7 @@ async function loadAdmin(){
     adminPeople=result.people;
     adminConflicts=result.conflicts;
     renderConflicts();
-    renderAdmin();
-    showAdminTab(adminTab || (adminConflicts.length?'conflicts':'residents'));
+    showAdminTab(adminTab || (adminConflicts.length?'conflicts':'stats'));
     $('adminStatus').textContent='';
     $('adminSections').hidden=false;
     if(activePage==='profile' && $('adminPanel').open)$('adminPanel').scrollIntoView({block:'start'});
