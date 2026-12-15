@@ -67,6 +67,19 @@ class BirthdayTest(unittest.TestCase):
 
     @patch.object(bot,"call")
     @patch.object(bot,"FLOOD_CHAT_ID",-123)
+    def test_block_only_profile_is_excluded_from_public_birthday(self,telegram):
+        telegram.return_value = dict(id=-123,type="supergroup",is_forum=True)
+        for uid in (1,2):
+            self.api(uid,"birthday",birthday="12.12")
+        with self.db:
+            self.db.execute("INSERT INTO block_only_profiles VALUES (1)")
+        bot.congratulate(self.db,datetime(2026,12,12))
+        caption = telegram.call_args.kwargs["caption"]
+        self.assertNotIn('tg://user?id=1"',caption)
+        self.assertIn('tg://user?id=2"',caption)
+
+    @patch.object(bot,"call")
+    @patch.object(bot,"FLOOD_CHAT_ID",-123)
     def test_shared_card(self,telegram):
         telegram.return_value=dict(id=-123,type="supergroup",is_forum=True)
         for uid in (1,2):
