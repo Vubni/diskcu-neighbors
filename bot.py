@@ -412,6 +412,7 @@ def congratulate(db, now):
                FROM birthday_profiles JOIN people USING(id)
                WHERE day_month IN (?,?) AND sent_year IS NOT ? AND source IS NOT NULL
                  AND id>0 AND trim(name)<>'' AND NOT EXISTS (SELECT 1 FROM testers WHERE telegram_id=people.id)
+                 AND NOT EXISTS (SELECT 1 FROM block_only_profiles WHERE id=people.id)
                ORDER BY id LIMIT ?"""
     batch = []
     for row in db.execute(query,args):

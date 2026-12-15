@@ -410,6 +410,47 @@ class ApiTest(unittest.TestCase):
         for query in ("  Карпов   ИВАН ","https://t.me/Karpov123/","t.me/karpov123","Иван  Карпов"):
             self.assertEqual([p["id"] for p in self.post("find-people",{"query":query})["people"]],[1])
 
+    def test_block_only_profile_is_visible_only_inside_registered_block(self):
+        same_block = dict(ROOM,side="b")
+        same_floor = dict(ROOM,num=306)
+        same_number = dict(ROOM,wing="B")
+        self.join(1,capacity=3)
+        self.join(2)
+        self.join(3,same_block,2)
+        self.join(4,same_floor,2)
+        self.join(ADMIN,same_number,2)
+        with closing(server.connect()) as db,db:
+            db.execute("UPDATE people SET username='private_resident' WHERE id=1")
+            db.execute("INSERT INTO block_only_profiles VALUES (1)")
+
+        for viewer in (2,3,4,ADMIN):
+            visible = viewer in (2,3)
+            with self.subTest(viewer=viewer):
+                for query in ("@private_resident","Resident 1"):
+                    people = self.post("find-people",{"query":query},user_id=viewer)["people"]
+                    self.assertEqual(1 in {p["id"] for p in people},visible)
+                residents = self.post("residents",ROOM,user_id=viewer)["people"]
+                self.assertEqual(1 in {p["id"] for p in residents},visible)
+                self.assertIn(2,{p["id"] for p in residents})
+                rooms = self.post("browse",{"wing":ROOM["wing"]},user_id=viewer)["rooms"]
+                room = next(r for r in rooms if (r["num"],r["side"]) == (ROOM["num"],ROOM["side"]))
+                self.assertEqual(room["occupied"],2)
+                self.assertEqual(1 in {p["id"] for p in room["preview"]},visible)
+        for viewer in (2,3,4):
+            neighbors = self.post("state",user_id=viewer)["neighbors"]
+            self.assertEqual(1 in {p["id"] for p in neighbors},viewer in (2,3))
+        for route in ("admin-list","admin-stats"):
+            people = self.post(route,user_id=ADMIN)["people"]
+            self.assertNotIn(1,{p["id"] for p in people})
+        self.assertEqual(self.post("state")["me"]["id"],1)
+
+        self.post("join", ROOM, user_id=4, expected=403)
+        self.post("approve-room",dict(same_block,id=4),user_id=ADMIN)
+        self.join(4,same_block)
+        self.assertIn(1,{p["id"] for p in self.post("state",user_id=4)["neighbors"]})
+        self.join(4,same_floor)
+        self.assertNotIn(1,{p["id"] for p in self.post("state",user_id=4)["neighbors"]})
+
     def test_planned_boundaries_and_same_room_change(self):
         for wing,num in (("D",521),("B",321),("A",221)):
             for route in ("lookup","join"):

@@ -96,6 +96,8 @@ def setup_privacy(db):
     db.execute("""CREATE TABLE IF NOT EXISTS resident_privacy (
         id INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
         last_open INTEGER NOT NULL, consent_version TEXT, consent_at INTEGER)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS block_only_profiles (
+        id INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE)""")
     # Old registrations get a full semester to return. Never infer consent from migration.
     db.execute("""INSERT OR IGNORE INTO resident_privacy(id,last_open)
                   SELECT id,? FROM people""", (int(time.time()),))
@@ -644,7 +646,19 @@ def activity(db, uid):
     return result
 
 
-def find_people(db, value):
+PROFILE_VISIBLE = """(
+    NOT EXISTS (SELECT 1 FROM block_only_profiles WHERE id=p.id)
+    OR EXISTS (SELECT 1 FROM people viewer
+               WHERE viewer.id=:viewer AND (viewer.wing,viewer.num)=(p.wing,p.num))
+)"""
+
+
+def protected_block(db, wing, num):
+    return db.execute("""SELECT 1 FROM people JOIN block_only_profiles USING(id)
+                         WHERE (wing,num)=(?,?) LIMIT 1""", (wing,num)).fetchone() is not None
+
+
+def find_people(db, uid, value):
     if not isinstance(value, str) or len(value)>80:
         raise Problem(400, "Проверь поисковый запрос.")
     def fold(text):
@@ -659,10 +673,11 @@ def find_people(db, value):
     words = term.split()
     db.create_function("fold", 1, fold)
     db.create_function("matches_name", 1, lambda name: all(word in name for word in words))
-    rows = db.execute("""SELECT * FROM directory_people
-                         WHERE instr(fold(username),:q) OR (:names AND matches_name(fold(name)))
-                         ORDER BY fold(username)=:q DESC, fold(name)=:q DESC, name,id LIMIT 21""",
-                      {"q":term,"names":not handle}).fetchall()
+    rows = db.execute(f"""SELECT p.* FROM directory_people p
+                          WHERE {PROFILE_VISIBLE}
+                            AND (instr(fold(username),:q) OR (:names AND matches_name(fold(name))))
+                          ORDER BY fold(username)=:q DESC, fold(name)=:q DESC, name,id LIMIT 21""",
+                      {"viewer":uid,"q":term,"names":not handle}).fetchall()
     return {"people":[dict(r) for r in rows[:20]],"more":len(rows)>20}
 
 
@@ -836,7 +851,7 @@ def matches_progress(person, filters):
     return query in name or bool(address and address in (person["wing"]+person["room"]).lower())
 
 
-def admin_statistics(db, data):
+def admin_statistics(db, data, uid):
     filters = stats_filters(data)
     wing, floor = filters["wing"], filters["floor"]
     now = int(time.time())
@@ -872,12 +887,17 @@ def admin_statistics(db, data):
     people, members, wings = [], {}, {}
     totals = dict(total=0, full=0, partial=0, none=0, alone=0, active=0, agreed=0,
                   waiting=0, available=0, unknown=0, rooms=0, blocks=0, readyRooms=0, readyBlocks=0)
-    rows = db.execute("""SELECT p.id,p.name,p.username,p.wing,p.num,p.side,r.consent_at
-                         FROM people p LEFT JOIN resident_privacy r ON p.id=r.id
-                         WHERE (?='' OR p.wing=?) AND (?=0 OR p.num/100=?)
-                           AND NOT EXISTS (SELECT 1 FROM testers WHERE telegram_id=p.id)
-                         ORDER BY p.wing,p.num,p.side,p.name,p.id""",(wing,wing,floor,floor))
-    for uid,name,username,w,num,side,joined in rows:
+    rows = db.execute(f"""SELECT p.id,p.name,p.username,p.wing,p.num,p.side,r.consent_at,
+                                 {PROFILE_VISIBLE} AS visible
+                          FROM people p LEFT JOIN resident_privacy r ON p.id=r.id
+                          WHERE (:wing='' OR p.wing=:wing) AND (:floor=0 OR p.num/100=:floor)
+                            AND NOT EXISTS (SELECT 1 FROM testers WHERE telegram_id=p.id)
+                          ORDER BY p.wing,p.num,p.side,p.name,p.id""",
+                      {"viewer":uid,"wing":wing,"floor":floor})
+    visible_ids = set()
+    for uid,name,username,w,num,side,joined,visible in rows:
+        if visible:
+            visible_ids.add(uid)
         single = is_single(w,num)
         room = str(num)+("" if single else side)
         person = dict(id=uid,name=name,username=username,wing=w,room=room,answers=["alone"]*len(TOPIC_NAMES))
@@ -952,7 +972,7 @@ def admin_statistics(db, data):
             summary["agreed"] += int(p["agreed"]==len(answers))
             summary["available"] += int(0<p["eligible"]==p["votes"])
     return dict(at=now, filters=filters, summary=totals, topics=topics, groups=groups,week=agreement_week(db),
-                people=[p for p in people if matches_progress(p,filters)], wings=list(wings.values()),
+                people=[p for p in people if p["id"] in visible_ids and matches_progress(p,filters)], wings=list(wings.values()),
                 days=list(days.values()), reach=reach, answers=ANSWER_LABELS, statuses=PROGRESS_LABELS)
 
 
@@ -974,7 +994,7 @@ def admin_report(db, data, uid):
         raise Problem(429,"Недавно уже запрашивали файл. Повтори через несколько секунд.")
     db.execute("INSERT OR REPLACE INTO export_limit VALUES (1,?)",(now,))
     db.commit()
-    stats = admin_statistics(db,data)
+    stats = admin_statistics(db,data,uid)
     import bot
     try:
         bot.send_report(uid,stats,fmt,section)
@@ -1013,7 +1033,7 @@ def api(db, route, data, user):
     if route == "bathroom":
         return bathroom_api(db,uid,data)
     if route == "find-people":
-        return find_people(db,data.get("query"))
+        return find_people(db,uid,data.get("query"))
     if route == "market":
         return publish_listing(db,user,data)
     if route == "activity":
@@ -1085,15 +1105,17 @@ def api(db, route, data, user):
         if uid != ADMIN_TELEGRAM_ID or uid<=0 or DEMO:
             raise Problem(403, "Доступно только администратору.")
         if route == "admin-stats":
-            return admin_statistics(db,data)
+            return admin_statistics(db,data,uid)
         if route == "admin-export":
             return admin_report(db,data,uid)
         if route == "approve-room":
             target = data.get("id")
-            if not REQUIRE_ROOM_APPROVAL or type(target) is not int or not 0 < target < 2**53 or target==uid:
+            if type(target) is not int or not 0 < target < 2**53 or target==uid:
                 raise Problem(400, "Проверь ID и режим подтверждения адреса.")
             db.execute("BEGIN IMMEDIATE")
             key = registration_key(db,address(data))
+            if not (REQUIRE_ROOM_APPROVAL or protected_block(db,*key[:2])):
+                raise Problem(400, "Для этого адреса подтверждение не требуется.")
             if data.get("revoke") is True:
                 revoked = db.execute("DELETE FROM room_approvals WHERE id=? AND (wing,num,side)=(?,?,?)", (target,*key))
                 if not revoked.rowcount:
@@ -1124,8 +1146,10 @@ def api(db, route, data, user):
                 raise Problem(409, "Жилец уже покинул эту комнату.")
             db.execute("DELETE FROM daily_visits WHERE visitor=?", (visitor_key(target),))
             return {"ok": True}
-        rows = db.execute("SELECT id,name,wing,num,side FROM people ORDER BY wing,num,side,name,id")
-        return {"people": [dict(row) for row in rows], "conflicts": conflicts(db),"approvals":REQUIRE_ROOM_APPROVAL}
+        rows = db.execute(f"""SELECT id,name,wing,num,side FROM people p
+                              WHERE {PROFILE_VISIBLE} ORDER BY wing,num,side,name,id""", {"viewer":uid})
+        approvals = REQUIRE_ROOM_APPROVAL or bool(db.execute("SELECT 1 FROM block_only_profiles LIMIT 1").fetchone())
+        return {"people":[dict(row) for row in rows],"conflicts":conflicts(db),"approvals":approvals}
     name = " ".join(filter(None, [user["first_name"], user.get("last_name")]))
     profile = (name, user.get("username"), user.get("photo_url"))
     if route in ("browse","residents"):
@@ -1134,18 +1158,24 @@ def api(db, route, data, user):
         if route == "residents":
             wing, num = data.get("wing"), data.get("num")
             if data.get("side") == "" and isinstance(wing,str) and type(num) is int and is_single(wing,num):
-                rows = db.execute("SELECT * FROM directory_people WHERE wing=? AND num=? ORDER BY name,id",
-                                  (wing,num))
+                location = "p.wing=:wing AND p.num=:num"
+                side = ""
             else:
-                rows = db.execute("SELECT * FROM directory_people WHERE (wing,num,side)=(?,?,?) ORDER BY name,id",
-                                  address(data))
+                wing,num,side = address(data)
+                location = "(p.wing,p.num,p.side)=(:wing,:num,:side)"
+            rows = db.execute(f"""SELECT p.* FROM directory_people p
+                                  WHERE {location} AND {PROFILE_VISIBLE} ORDER BY name,id""",
+                              {"viewer":uid,"wing":wing,"num":num,"side":side})
             return {"people":[dict(r) for r in rows]}
         wing = data.get("wing")
         if wing not in ("A","B","C","D","E"):
             raise Problem(400,"Выбери корпус.")
-        rows = db.execute("""SELECT r.num,r.side,r.capacity,p.id,p.name,p.photo
+        rows = db.execute(f"""SELECT r.num,r.side,r.capacity,p.id IS NOT NULL AS occupied,
+                                    CASE WHEN {PROFILE_VISIBLE} THEN p.id END AS id,
+                                    CASE WHEN {PROFILE_VISIBLE} THEN p.name END AS name,
+                                    CASE WHEN {PROFILE_VISIBLE} THEN p.photo END AS photo
                              FROM rooms r LEFT JOIN directory_people p USING(wing,num,side)
-                             WHERE r.wing=? AND (
+                             WHERE r.wing=:wing AND (
                                  (r.num BETWEEN 101 AND 199 AND EXISTS (
                                      SELECT 1 FROM floor_plan_rooms f WHERE f.wing=r.wing AND f.num=r.num
                                  )) OR
@@ -1154,7 +1184,7 @@ def api(db, route, data, user):
                                  r.num BETWEEN 401 AND 421 OR
                                  r.num BETWEEN 501 AND 521
                              )
-                             ORDER BY r.num,r.side,p.name,p.id""",(wing,))
+                             ORDER BY r.num,r.side,name,id""",{"viewer":uid,"wing":wing})
         rooms = {}
         for row in rows:
             key = row["num"], row["side"]
@@ -1162,10 +1192,9 @@ def api(db, route, data, user):
                 rooms[key] = dict(num=row["num"], side=row["side"], capacity=row["capacity"],
                                   occupied=0, preview=[])
             room = rooms[key]
-            if row["id"] is not None:
-                room["occupied"] += 1
-                if len(room["preview"]) < 3:
-                    room["preview"].append({k:row[k] for k in ("id","name","photo")})
+            room["occupied"] += row["occupied"]
+            if row["id"] is not None and len(room["preview"]) < 3:
+                room["preview"].append({k:row[k] for k in ("id","name","photo")})
         linked_capacities = {}
         for (num,side),room in rooms.items():
             group = tuple(linked_numbers(num)),side
@@ -1204,7 +1233,9 @@ def api(db, route, data, user):
         key = registration_key(db,key)
         previous = db.execute("SELECT wing,num,side FROM people WHERE id=?", (uid,)).fetchone()
         moving = not previous or tuple(previous) != key
-        if REQUIRE_ROOM_APPROVAL and moving and uid!=ADMIN_TELEGRAM_ID:
+        changing_block = not previous or tuple(previous)[:2] != key[:2]
+        if (REQUIRE_ROOM_APPROVAL and moving and uid!=ADMIN_TELEGRAM_ID
+                or changing_block and protected_block(db,*key[:2])):
             allowed = db.execute("""SELECT 1 FROM room_approvals WHERE id=? AND (wing,num,side)=(?,?,?)
                                     AND expires>?""", (uid,*key,int(time.time()))).fetchone()
             if not allowed:
@@ -1275,8 +1306,10 @@ def api(db, route, data, user):
 def resident_state(db, uid, me, tester_id=None):
     wing, num, side = me["wing"], me["num"], me["side"]
     single = is_single(wing, num)
-    rows = [] if tester_id is not None else db.execute("SELECT * FROM directory_people WHERE id!=? AND wing=? AND num/100=? ORDER BY name,id",
-                      (uid, wing, num//100))
+    rows = [] if tester_id is not None else db.execute(
+        f"""SELECT p.* FROM directory_people p
+            WHERE p.id!=:viewer AND p.wing=:wing AND p.num/100=:floor AND {PROFILE_VISIBLE}
+            ORDER BY name,id""", {"viewer":uid,"wing":wing,"floor":num//100})
     pending = {}
     count = {}
     progress = {}
