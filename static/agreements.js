@@ -92,10 +92,48 @@ const label=()=>address[0]+' · '+address[1]+(scope==='room'&&!state.me.single?a
 const scopeLabel=()=> (scope==='room'?'Комната ':'Блок ')+label();
 const topicTitle=id=>id===1&&scope==='block'?'Гости в блоке':themes[id][0];
 const done=row=>row.test || (model.total>=2 && row.count===model.total);
+const closed=()=>!!model?.week?.closed;
+function deadline(){
+  if(!model.week)return '';
+  return '<div class="agDate" role="status"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="4"/><path d="M7 3v4m10-4v4M3 10h18m-13 5 2 2 5-4"/></svg><span>'+
+    (closed()?'Приём ответов завершён':'Заполнить можно до')+' <strong>'+esc(model.week.label)+'</strong></span></div>';
+}
+function help(){
+  const team=model.support;
+  if(!team)return '';
+  return '<details class="agHelp"><summary><span class="agHelpIcon">'+svg('people')+'</span>'+
+    '<span>Не получается договориться?<small>Контакты социальных педагогов</small></span><i class="chevron" aria-hidden="true"></i></summary>'+
+    '<p>Социальный педагог поможет обсудить ситуацию с соседями и найти общее решение.</p>'+
+    '<p class="agOffice">'+esc(team.office)+'</p>'+
+    '<h3>Написать в Time</h3>'+team.staff.map((p,i)=>
+      '<div class="agContact"><strong>'+esc(p.name)+'</strong><small>'+esc(p.area)+'</small>'+
+      '<span>'+esc(p.time)+'</span><button type="button" data-copy="'+i+'" aria-label="Скопировать логин '+esc(p.time)+'">'+
+      '<svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1"/></svg></button></div>').join('')+
+    '<p class="agCopyResult" role="status"></p><a class="agBook" href="'+esc(team.handbook)+'" target="_blank" rel="noopener noreferrer">Открыть Хендбук <span aria-hidden="true">↗</span></a></details>';
+}
+async function copyTime(b){
+  const value=model.support.staff[Number(b.dataset.copy)].time;
+  const result=b.closest('.agHelp').querySelector('.agCopyResult');
+  try{
+    await navigator.clipboard.writeText(value);
+    result.textContent='Логин '+value+' скопирован';
+    const path=b.querySelector('path');
+    const original=path.getAttribute('d');
+    b.classList.add('copied');
+    b.disabled=true;
+    path.setAttribute('d','m5 12 4 4 10-10');
+    setTimeout(()=>{b.classList.remove('copied');path.setAttribute('d',original);b.disabled=false;},1800);
+  }catch{
+    const range=document.createRange(), selection=window.getSelection();
+    range.selectNodeContents(b.previousElementSibling);
+    selection.removeAllRanges();selection.addRange(range);
+    result.textContent='Скопируй выделенный логин и вставь его в поиск Time.';
+  }
+}
 const action=(text,name,main=false,disabled=false)=>'<button class="'+(main?'agPrimary':'agSecondary')+'" data-action="'+name+'"'+(disabled?' disabled':'')+'>'+text+'</button>';
 function topicRow(id){
   const row=model.items[id];
-  const description=!row?themes[id][2]:done(row)?sentence(id,row.a):
+  const description=closed() && row?sentence(id,row.a):!row?themes[id][2]:done(row)?sentence(id,row.a):
     (row.mine?'Твой ответ учтён':'Посмотреть предложение')+' · '+row.count+' из '+model.total;
   return '<button class="agRow" data-topic="'+id+'">'+icon(id)+'<span><strong>'+topicTitle(id)+'</strong><small>'+esc(description)+'</small></span><i>›</i></button>';
 }
@@ -107,23 +145,30 @@ function overview(){
   const scopes=state.me.single && !state.agreementCount?.block && scope==='room'?'':'<div class="agSwitch" role="group" aria-label="С кем договориться">'+
     [['room','Комната'],['block','Блок']].map(([value,title])=>
       '<button data-scope="'+value+'" aria-pressed="'+(value===scope)+'">'+title+
-      (state.agreementPending[value]?' <span class="agPending" aria-label="Ждут ответа">'+state.agreementPending[value]+'</span>':'')+'</button>').join('')+'</div>';
+      (!closed() && state.agreementPending[value]?' <span class="agPending" aria-label="Ждут ответа">'+state.agreementPending[value]+'</span>':'')+'</button>').join('')+'</div>';
   const heading=!ids.length?'Архив':ready?(state.tester?'Готовые пункты':'Все договорились'):
-    !progress.started?'О чём договоримся?':'Наши договорённости';
+    closed()?'Итоги обсуждения':!progress.started?'О чём договоримся?':'Наши договорённости';
   const hint=ready?'Подтверждено '+progress.done+' из '+ids.length+' · '+scopeLabel():
+    closed()?'Согласовано '+progress.done+' из '+ids.length+' · '+scopeLabel():
     model.total<2?'Пока здесь только ты. Можно посмотреть темы. Предложить правило получится, когда зарегистрируется сосед.':
     !progress.started?'Предложи свой вариант. Когда все согласятся, он появится в разделе «Обсуждено».':
     'Обсудили '+progress.done+' из '+ids.length+' · '+scopeLabel();
   let html=scopes+'<div class="agHero'+(ready?' agReady':'')+'"><h2>'+heading+'</h2>'+
-    (ids.length?'<p>'+hint+'</p>':'')+
+    (ids.length?'<p>'+hint+'</p>':'')+deadline()+
     (ids.length && progress.started?'<div class="agSteps" aria-hidden="true">'+ids.map((_,i)=>'<i'+(i<progress.done?' class="filled"':'')+'></i>').join('')+'</div>':'')+'</div>';
-  for(const [title,group] of [
+  const sections=closed()?[
+    ['Обсуждено',ids.filter(i=>model.items[i]&&done(model.items[i]))],
+    ['Не все подтвердили',ids.filter(i=>model.items[i]&&!done(model.items[i]))]
+  ]:[
     ['Ждут твоего ответа',ids.filter(i=>model.items[i]&&!done(model.items[i])&&!model.items[i].mine)],
     ['Ждём соседей',ids.filter(i=>model.items[i]&&!done(model.items[i])&&model.items[i].mine)],
     [state.tester?'Готовые пункты':'Обсуждено',ids.filter(i=>model.items[i]&&done(model.items[i]))],
-    [progress.started?'Что ещё обсудим?':'Выбери тему',ids.filter(i=>!model.items[i])]]){
+    [progress.started?'Что ещё обсудим?':'Выбери тему',ids.filter(i=>!model.items[i])]];
+  for(const [title,group] of sections){
     if(group.length)html+='<h3 class="agGroup">'+title+'</h3>'+group.map(topicRow).join('');
   }
+  const missing=ids.filter(i=>!model.items[i]);
+  if(closed() && missing.length)html+='<h3 class="agGroup">Без предложений</h3><p class="agHint">'+missing.map(topicTitle).join(' · ')+'</p>';
   if(archive.length)html+='<details class="agArchive"><summary>Ранее обсуждали · '+archive.length+'</summary>'+
     archive.map(i=>'<h3>'+topicTitle(i)+'</h3><p>'+esc(sentence(i,model.items[i].a))+'</p>'+
       (model.items[i].prior?'<p>Предыдущий вариант — '+esc(sentence(i,model.items[i].prior))+'</p>':'')).join('')+'</details>';
@@ -141,12 +186,21 @@ function optionText(id,j,k,text){
 }
 function item(){
   const t=themes[topic], row=model.items[topic];
-  let html='<div class="agTitle">'+icon(topic)+'<small>'+scopeLabel()+'</small><h2>'+topicTitle(topic)+'</h2><p>'+t[2]+'</p></div>';
+  let html='<div class="agTitle">'+icon(topic)+'<small>'+scopeLabel()+'</small><h2>'+topicTitle(topic)+'</h2><p>'+t[2]+'</p>'+deadline()+'</div>';
   html+=campusRule(topic);
   if(topic===4 && !state.tester && !fromBath && typeof bathroom!=='undefined'){
     html+=action('Кто когда ходит в ванную','bathroom');
   }
-  if(view==='edit'){
+  if(closed()){
+    if(row){
+      html+='<div class="agQuote'+(done(row)?' agReady':'')+'"><small>'+(done(row)?'Договорились':'Не все подтвердили')+'</small><p>'+esc(sentence(topic,row.a))+'</p></div>';
+      if(row.prior)html+='<div class="agPrior"><small>Последний согласованный вариант</small><p>'+esc(sentence(topic,row.prior))+'</p></div>';
+    }else html+='<p class="agHint">По этой теме не было предложений.</p>';
+    if(view==='edit' && draft){
+      const local=draft.custom?draft.text:draftSentence();
+      if(local)html+='<div class="agPrior"><small>Твой черновик · не отправлен</small><p>'+esc(local)+'</p></div>';
+    }
+  }else if(view==='edit'){
     if(draft.review && row){
       html+='<div class="agQuote"><small>Пункт изменился. Сейчас у соседей</small><p>'+esc(sentence(topic,row.a))+'</p></div>'+
         '<p class="agHint">Твой черновик остался ниже. Сравни варианты перед отправкой.</p>'+
@@ -183,8 +237,15 @@ function item(){
 }
 function render(){
   panel.innerHTML='<button class="link" data-action="back">← '+(fromBath?'К отметкам':view==='home'?'К соседям':'К договорённостям')+'</button>'+
-    (view==='home'?overview():item());
-  if(view==='edit' && draft.custom)updateLength();
+    (view==='home'?overview():item())+help();
+  if(view==='edit' && !closed() && draft.custom)updateLength();
+}
+function finish(){
+  if(!model || !model.week || activePage!=='agreements')return;
+  model.week.closed=true;
+  state.week=model.week;
+  updateAgreementEntry();
+  render();
 }
 function updateLength(){
   // Match Python's length check, including non-BMP characters, without cutting pasted text.
@@ -202,6 +263,7 @@ async function load(data={},next='home'){
     if(sequence!==request || !me || me.wing!==address[0] || me.num!==address[1] || me.side!==address[2])return;
     if(data.action==='propose' || next==='review')drafts.delete(draftKey());
     model=result;
+    if(result.week)state.week=result.week;
     state.agreementCount??={};
     state.agreementCount[scope]=Object.keys(result.items).length;
     state.agreementPending??={};
@@ -218,6 +280,7 @@ async function load(data={},next='home'){
     }else if(next==='bathRule'){
       topic=4;
       if(model.items[topic])view='detail';
+      else if(closed())view='home';
       else startEdit();
     }else view=next==='detail' && !model.items[topic]?'home':next;
     render();window.scrollTo(0,0);
@@ -226,6 +289,7 @@ async function load(data={},next='home'){
     if(token && view==='home')changeActivity({kind,read:token});
   }catch(error){
     if(sequence!==request)return;
+    if(error.status===410 && model)return finish();
     const message=panel.querySelector('[data-ag-error]');
     if((data.action||next==='review')&&message){
       message.textContent=error.message;
@@ -248,6 +312,7 @@ function open(area, bathRule=false){
 }
 panel.onclick=e=>{
   const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.copy!==undefined)return copyTime(b);
   if(b.dataset.scope){
     if(scope===b.dataset.scope)return;
     scope=b.dataset.scope;
@@ -298,7 +363,7 @@ panel.oninput=e=>{
   if(!error.childElementCount)error.textContent='';
 };
 document.addEventListener('visibilitychange',()=>{
-  if(!document.hidden && activePage==='agreements' && view!=='edit' && !panel.inert)load({},view);
+  if(!document.hidden && activePage==='agreements' && view!=='edit' && !panel.inert && !panel.querySelector('.agHelp[open]'))load({},view);
 });
-return {open, keepDraft, clearDrafts, bathText:(value,area)=>typeof value==='string'?value:themes[4][6](value,area)};
+return {open, keepDraft, clearDrafts, finish, bathText:(value,area)=>typeof value==='string'?value:themes[4][6](value,area)};
 })();

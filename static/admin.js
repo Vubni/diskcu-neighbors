@@ -61,6 +61,7 @@ function participation(){
   const target=$('statsParticipation'), s=report.summary;
   target.replaceChildren();
   title(target,'Договорённости','По жильцам',()=>showPeople());
+  if(report.week)target.append(el('p',(report.week.closed?'Приём ответов завершён ':'Заполнить можно до ')+report.week.label,'hint'));
   const chart=el('div',null,'statsOverview');
   chart.append(row('Зарегистрировано',count(s.total),'statTotal'),
     meter(keys.map(k=>[k,s[k]]),s.total));

@@ -1,0 +1,11 @@
+[Unit]
+Description=Prepare the 15 December 2026 agreement post 30 seconds before 15:00 Moscow
+
+[Timer]
+OnCalendar=2026-12-15 11:59:30 UTC
+AccuracySec=100ms
+RandomizedDelaySec=0
+Persistent=true
+
+[Install]
+WantedBy=timers.target

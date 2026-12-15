@@ -27,7 +27,7 @@ URL = os.getenv("APP_URL","")
 
 
 def call(method, *, uploads=None, request_timeout=40, **params):
-    if uploads or method in ("sendPhoto", "editMessageMedia"):
+    if uploads or method=="editMessageMedia" or (method=="sendPhoto" and params.get("photo","").startswith("attach://")):
         boundary = secrets.token_hex(16)
         body = bytearray()
         for key, value in params.items():
@@ -52,7 +52,7 @@ def call(method, *, uploads=None, request_timeout=40, **params):
                   data=bytes(body), headers={"Content-Type":mime})
     with urlopen(req, timeout=request_timeout) as response:
         payload = json.load(response)
-        expected = {"sendMediaGroup": list, "getUpdates": list, "getChat": dict, "sendMessage": dict, "sendDocument": dict,
+        expected = {"sendMediaGroup": list, "getUpdates": list, "getChat": dict, "getMe": dict, "sendMessage": dict, "sendDocument": dict,
                     "getUserProfilePhotos": dict, "getFile": dict, "sendPhoto": dict, "editMessageMedia": dict}.get(method, bool)
         if not isinstance(payload, dict) or payload.get("ok") is False or not isinstance(payload.get("result"), expected):
             raise ValueError("Unexpected Telegram response")
@@ -451,7 +451,7 @@ def launch_agreements(db, *, enqueue=False):
         raise ValueError("Launch disabled in demo mode")
     with db:
         db.execute("BEGIN IMMEDIATE")
-        if db.execute("SELECT 1 FROM agreement_launch").fetchone():
+        if server.agreement_week(db)["closed"] or db.execute("SELECT 1 FROM agreement_launch").fetchone():
             return 0
         now = int(time.time())
         count = 0
@@ -487,7 +487,7 @@ def app_target(target):
     return url._replace(query=urlencode([*query,("open",target)])).geturl()
 
 
-def notice_message(rows):
+def notice_message(rows, week=None):
     parts, buttons = [], []
     for row in rows:
         kind, event = row["kind"], row["event"]
@@ -512,6 +512,8 @@ def notice_message(rows):
             parts.append("Все пункты подтверждены. Посмотри, о чём вы договорились.")
         elif events & {"proposal","change"}:
             parts.append("Открой предложения соседей, чтобы ответить или предложить свой вариант.")
+    if week and any(r["kind"]!="neighbor" and r["event"]!="ready" for r in rows):
+        parts.append(f'Заполнить соглашение можно до <b>{week["label"]}</b>.')
     return dict(text="\n\n".join(parts),parse_mode="HTML",reply_markup={"inline_keyboard":buttons})
 
 
@@ -534,13 +536,16 @@ def deliver_notices(db, limit=8):
                   AND NOT EXISTS (SELECT 1 FROM activity WHERE resident=p.id AND kind='telegram' AND enabled=0)
                 ORDER BY a.kind""",(uid,now,now-86400)).fetchall()
             db.execute("UPDATE activity SET due=NULL WHERE resident=? AND due<=?",(uid,now))
+            week = server.agreement_week(db)
+            if week["closed"]:
+                rows = [r for r in rows if r["kind"]=="neighbor" or r["event"]=="ready"]
             if not rows:
                 continue
             db.executemany("UPDATE activity SET sent=? WHERE resident=? AND kind=?",
                            [(now,uid,r["kind"]) for r in rows])
         try:
             hour = datetime.now(ZoneInfo("Europe/Moscow")).hour
-            call("sendMessage",chat_id=uid,disable_notification=hour<9 or hour>=22,**notice_message(rows))
+            call("sendMessage",chat_id=uid,disable_notification=hour<9 or hour>=22,**notice_message(rows,week))
         except HTTPError as err:
             if err.code in (400,403):
                 continue
@@ -556,6 +561,113 @@ def deliver_notices(db, limit=8):
         except (URLError, OSError, HTTPException, ValueError):
             print("Telegram notice delivery unconfirmed",flush=True)
     return True
+
+
+def week_caption(week):
+    p = server.week_post(week)
+    parts = ["<b>"+html.escape(p["title"])+"</b>", *map(html.escape,p["body"]),
+             "<b>"+html.escape(p["deadline"])+"</b> "+html.escape(p["after"]),
+             html.escape(p["help"])+f'<a href="{html.escape(p["handbook"])}">Хендбуке</a>.']
+    caption = "\n\n".join(parts)
+    if len(html.unescape(re.sub("<[^>]+>","",caption)).encode("utf-16-le"))>2048:
+        raise ValueError("Photo caption is too long")
+    return caption
+
+
+WEEK_AUDIENCE = """SELECT p.id FROM people p WHERE p.id>0
+    AND NOT EXISTS (SELECT 1 FROM testers WHERE telegram_id=p.id)
+    AND NOT EXISTS (SELECT 1 FROM activity WHERE resident=p.id AND enabled=0
+                    AND kind IN ('telegram','agreement','block'))"""
+
+
+def send_week_photo(target, caption, photo, *, public=False):
+    button = {"text":"Открыть договорённости"}
+    if public:
+        button["url"]="https://t.me/disk_new_bot?start=agreements"
+    else:
+        button["web_app"]={"url":app_target("agreements")}
+    params = dict(chat_id=target,caption=caption,parse_mode="HTML",
+                  reply_markup={"inline_keyboard":[[button]]},request_timeout=15)
+    if isinstance(photo,bytes):
+        params.update(photo="attach://card",uploads={"card":photo})
+    else:
+        params["photo"]=photo
+    for attempt in range(3):
+        try:
+            result = call("sendPhoto",**params)
+            if result.get("chat",{}).get("id")!=target or not result.get("message_id"):
+                raise ValueError("Unexpected destination or missing receipt")
+            return result
+        except HTTPError as exc:
+            if exc.code!=429 or attempt==2:
+                raise
+            delay = int(json.load(exc)["parameters"]["retry_after"])
+            time.sleep(max(1,delay)+1)
+
+
+def broadcast_week(db, *, send=False):
+    """One explicit, scheduled launch. Never replay a send with an unknown outcome."""
+    week = server.agreement_week(db)
+    if server.DEMO or not week["news"] or week["start"]!=server.week_start():
+        raise ValueError("Check production week configuration")
+    caption = week_caption(week)
+    cover = server.week_cover()
+    if not send:
+        print(caption)
+        print("Eligible",db.execute("SELECT count(*) FROM ("+WEEK_AUDIENCE+")").fetchone()[0],
+              "start",week["start"],"end",week["label"],"cover",len(cover),flush=True)
+        return
+    if FLOOD_CHAT_ID!=-1004313254279 or urlsplit(URL).hostname!="diskcu.vubni.ru":
+        raise ValueError("Unexpected chat or app")
+    if not -90 <= time.time()-week["start"] < 900:
+        raise ValueError("Outside broadcast window")
+    chat = call("getChat",chat_id=FLOOD_CHAT_ID,request_timeout=7)
+    if (chat.get("id")!=FLOOD_CHAT_ID or chat.get("type")!="supergroup" or not chat.get("is_forum")
+            or call("getMe",request_timeout=7).get("username")!="disk_new_bot"):
+        raise ValueError("Unexpected forum or bot")
+    while time.time()<week["start"]:
+        time.sleep(max(0,week["start"]-time.time()))
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        previous = db.execute("SELECT claimed,file_id FROM agreement_week WHERE id=1").fetchone()
+        if previous["claimed"] is None:
+            if not 0<=time.time()-week["start"]<60:
+                raise ValueError("Missed launch")
+            db.execute("UPDATE agreement_week SET claimed=? WHERE id=1",(int(time.time()),))
+            db.execute("INSERT INTO agreement_delivery(resident) "+WEEK_AUDIENCE)
+    file_id = previous["file_id"]
+    if previous["claimed"] is None:
+        message = send_week_photo(FLOOD_CHAT_ID,caption,cover,public=True)
+        file_id = message["photo"][-1]["file_id"]
+        with db:
+            db.execute("UPDATE agreement_week SET message_id=?,file_id=? WHERE id=1",
+                       (message["message_id"],file_id))
+        print("Forum message",message["message_id"],"at",message.get("date"),flush=True)
+    if not file_id:
+        raise RuntimeError("Unconfirmed forum post. Check the chat before any manual recovery.")
+    while time.time()<week["start"]+900:
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            row = db.execute("SELECT resident FROM agreement_delivery WHERE status='queued' LIMIT 1").fetchone()
+            if not row:
+                break
+            uid = row[0]
+            eligible = db.execute(WEEK_AUDIENCE+" AND p.id=?",(uid,)).fetchone()
+            db.execute("UPDATE agreement_delivery SET status=? WHERE resident=?",
+                       ("unconfirmed" if eligible else "skipped",uid))
+        if not eligible:
+            continue
+        try:
+            send_week_photo(uid,caption,file_id)
+            status = "sent"
+        except HTTPError as exc:
+            status = "unavailable" if exc.code in (400,403) else "error"
+        except (OSError,HTTPException,ValueError,KeyError):
+            status = "unconfirmed"
+        with db:
+            db.execute("UPDATE agreement_delivery SET status=? WHERE resident=?",(status,uid))
+        time.sleep(.07)
+    print("Delivery totals",dict(db.execute("SELECT status,count(*) FROM agreement_delivery GROUP BY status")),flush=True)
 
 
 def run():
@@ -579,9 +691,13 @@ def run():
                 if msg.get("chat",{}).get("type") == "private" and command in ("/start","/birthday"):
                     buttons = [[{"text":"Найти соседей","web_app":{"url":URL}}]]
                     if command=="/start":
+                        agreement_hint = "Открой «Договорённости», чтобы посмотреть правила совместной жизни."
                         try:
                             with closing(server.connect()) as db, db:
                                 server.record_visit(db,msg["chat"]["id"],"start")
+                                week = server.agreement_week(db)
+                                agreement_hint = ("Приём ответов завершён. В «Договорённостях» можно посмотреть итоги и контакты социальных педагогов."
+                                    if week["closed"] else f'В «Договорённостях» можно предложить правило или ответить соседям до <b>{week["label"]}</b>.')
                         except sqlite3.Error:
                             print("Usage counters unavailable",flush=True)
                         buttons.append([{"text":"Договорённости","web_app":{"url":app_target("agreements")}}])
@@ -592,7 +708,7 @@ def run():
                              parse_mode="HTML",
                              text=("Открой «Мой профиль» → «День рождения». Там можно проверить дату, добавить @username, комнату и аватарку в поздравление во «Флудилке» или отключить поздравления."
                                    if command == "/birthday" else "<b>Кто живёт рядом?</b> 👋\n\n"
-                                   "Укажи свою комнату, чтобы найти соседей. В «Договорённостях» можно предложить правило или ответить на предложение соседа.\n\n"
+                                   f"Укажи свою комнату, чтобы найти соседей. {agreement_hint}\n\n"
                                    "Для <b>A · 302а</b> выбери A, введи 302 и отметь a.\n\n"
                                    f'<a href="{html.escape(URL.rstrip("/") + "/rules")}">Правила и помощь</a> · '
                                    f'<a href="{html.escape(URL.rstrip("/") + "/privacy")}">О данных</a>'),
@@ -628,9 +744,14 @@ def run():
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--agreements-launch",choices=("preview","enqueue"))
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--agreements-launch",choices=("preview","enqueue"))
+    mode.add_argument("--agreement-week",choices=("preview","send"))
     args = parser.parse_args()
-    if args.agreements_launch:
+    if args.agreement_week:
+        with closing(server.connect()) as db:
+            broadcast_week(db,send=args.agreement_week=="send")
+    elif args.agreements_launch:
         with closing(server.connect()) as db:
             print("Получателей:",launch_agreements(db,enqueue=args.agreements_launch=="enqueue"))
     else:

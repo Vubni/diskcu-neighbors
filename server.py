@@ -12,6 +12,7 @@ import sqlite3
 import threading
 import time
 from contextlib import closing
+from functools import lru_cache
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -113,6 +114,7 @@ def notices_exist(db):
 
 
 def expire_profiles(db, now):
+    db.execute("DELETE FROM agreement_delivery WHERE (SELECT starts FROM agreement_week WHERE id=1)+604800<=?", (now,))
     db.execute("DELETE FROM daily_visits WHERE day<?", ((local_day(now)-timedelta(days=29)).isoformat(),))
     for row in db.execute("SELECT id FROM resident_privacy WHERE last_open<=?", (now-INACTIVE_DAYS*86400,)):
         db.execute("DELETE FROM daily_visits WHERE visitor=?", (visitor_key(row[0]),))
@@ -330,6 +332,47 @@ def agreement_topics(area):
     return range(4,7) if area == "block" else range(4)
 
 
+@lru_cache(maxsize=4)
+def week_config(database):
+    path = Path(database).with_name(".env.agreement-week.json")
+    if not path.exists():
+        return {}
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if not re.fullmatch(r"https://note\.cu\.ru/at/[a-f0-9-]+", data["handbook"]):
+        raise ValueError("Invalid handbook link")
+    return data
+
+
+def week_cover():
+    return Path(DB).with_name(".env.agreement-week.png").read_bytes()
+
+
+def week_start():
+    launch = week_config(DB).get("launch")
+    if not launch:
+        return int(time.time())//60*60
+    value = datetime.fromisoformat(launch)
+    if value.tzinfo is None or value.second or value.microsecond:
+        raise ValueError("Expected a time zone and whole minutes for the announcement")
+    return int(value.timestamp())
+
+
+def agreement_week(db):
+    start = db.execute("SELECT starts FROM agreement_week WHERE id=1").fetchone()[0]
+    end = start + 7*86400
+    date = datetime.fromtimestamp(end,MOSCOW)
+    month = "января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split()[date.month-1]
+    return dict(start=start, end=end, label=f"{date.day} {month}, {date:%H:%M} МСК",
+                closed=time.time()>=end, news=bool(week_config(DB).get("post")))
+
+
+def week_post(period):
+    config = week_config(DB)
+    return dict(config["post"], handbook=config["handbook"],
+                deadline=f'Заполнить соглашение можно до {period["label"]}.',
+                after="После этого останется доступ к просмотру.")
+
+
 def agreement_progress(rows, area, total):
     topics = agreement_topics(area)
     return sum(i in rows and total >= 2 and len(json.loads(rows[i]["votes"])) == total
@@ -337,6 +380,13 @@ def agreement_progress(rows, area, total):
 
 
 def setup_agreements(db):
+    db.execute("""CREATE TABLE IF NOT EXISTS agreement_week (
+        id INTEGER PRIMARY KEY CHECK(id=1), starts INTEGER NOT NULL,
+        claimed INTEGER, message_id INTEGER, file_id TEXT)""")
+    db.execute("INSERT OR IGNORE INTO agreement_week(id,starts) VALUES(1,?)",(week_start(),))
+    db.execute("""CREATE TABLE IF NOT EXISTS agreement_delivery (
+        resident INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
+        status TEXT NOT NULL DEFAULT 'queued')""")
     db.execute("""CREATE TABLE IF NOT EXISTS agreements (
         wing TEXT NOT NULL, num INTEGER NOT NULL, area TEXT NOT NULL,
         topic INTEGER NOT NULL, choices TEXT NOT NULL, prior TEXT,
@@ -458,6 +508,9 @@ def agreement_api(db, data, uid, tester=None):
     topics = () if scope=="block" and is_single(wing,num) else agreement_topics(area)
     kind = "block" if scope == "block" else "agreement"
     action = data.get("action","list")
+    week = agreement_week(db)
+    if action != "list" and week["closed"]:
+        raise Problem(410, f'Приём ответов завершён {week["label"]}. Договорённости можно посмотреть.')
     supports_text = data.get("format") == 2
     legacy_topics = range(4) if scope == "room" else range(4,8)
     if action != "list":
@@ -530,7 +583,9 @@ def agreement_api(db, data, uid, tester=None):
                             revision=row["revision"])
         if "tester_id" in row.keys():
             items[topic]["test"] = True
-    return dict(total=total,items=items,topics=list(topics),
+    config = week_config(DB) if not DEMO and tester_id is None else {}
+    support = {k:config[k] for k in ("staff","office","handbook")} if config.get("staff") else None
+    return dict(total=total,items=items,topics=list(topics),week=week,support=support,
                 activity=activity(db,uid) if tester_id is None else {})
 
 
@@ -577,9 +632,12 @@ def notice_copy(kind, event):
 
 def activity(db, uid):
     result = {}
+    closed = agreement_week(db)["closed"]
     for r in db.execute("SELECT * FROM activity WHERE resident=?", (uid,)):
         item = dict(enabled=bool(r["enabled"]), unread=r["unread"])
-        if r["unread"] and r["event"]:
+        if closed and r["kind"] in ("agreement","block") and r["event"]!="ready":
+            item["unread"] = None
+        if item["unread"] and r["event"]:
             title, _, label = notice_copy(r["kind"],r["event"])
             item.update(event=r["event"],created=r["created"],title=title,label=label)
         result[r["kind"]] = item
@@ -727,7 +785,7 @@ def bathroom_api(db, uid, data):
         accepted = len(residents) >= 2 and len(json.loads(row["votes"])) == len(residents)
         value = row["choices"] if accepted else row["prior"]
         rule = dict(accepted=json.loads(value) if value else None, pending=not accepted)
-    return dict(routines=routines, rule=rule)
+    return dict(routines=routines, rule=rule,week=agreement_week(db))
 
 
 TOPIC_NAMES = ("Тишина и свет", "Гости в комнате", "Личные вещи", "Проветривание",
@@ -893,7 +951,7 @@ def admin_statistics(db, data):
             summary["waiting"] += int("pending" in answers)
             summary["agreed"] += int(p["agreed"]==len(answers))
             summary["available"] += int(0<p["eligible"]==p["votes"])
-    return dict(at=now, filters=filters, summary=totals, topics=topics, groups=groups,
+    return dict(at=now, filters=filters, summary=totals, topics=topics, groups=groups,week=agreement_week(db),
                 people=[p for p in people if matches_progress(p,filters)], wings=list(wings.values()),
                 days=list(days.values()), reach=reach, answers=ANSWER_LABELS, statuses=PROGRESS_LABELS)
 
@@ -1018,6 +1076,11 @@ def api(db, route, data, user):
                 "shareRoom":share_room,"shareTag":bool(tag),"sharePhoto":share_photo}
     if route == "agreements":
         return agreement_api(db, data, uid, tester)
+    if route == "agreement-news":
+        week = agreement_week(db)
+        if DEMO or not week["news"] or time.time()<week["start"] or week["closed"]:
+            raise Problem(404, "Объявление недоступно.")
+        return dict(week_post(week),cover=base64.b64encode(week_cover()).decode("ascii"))
     if route in ("admin-list", "admin-stats", "admin-export", "evict", "resolve-capacity","approve-room"):
         if uid != ADMIN_TELEGRAM_ID or uid<=0 or DEMO:
             raise Problem(403, "Доступно только администратору.")
@@ -1238,7 +1301,7 @@ def resident_state(db, uid, me, tester_id=None):
                 shareRoom=bool(chosen and birthday["share_room"]), sharePhoto=bool(chosen and birthday["share_photo"]),
                 birthday=birthday["day_month"] if birthday else "", birthdaySource=birthday["source"] if birthday else None,
                 agreementCount=count, agreementPending=pending,
-                agreementProgress=progress,
+                agreementProgress=progress,week=agreement_week(db),
                 me=dict(me,single=single), neighbors=[dict(row) for row in rows], tester=tester_id is not None)
 
 
@@ -1401,6 +1464,8 @@ class Handler(BaseHTTPRequestHandler):
                 raise Problem(404,"Страница не найдена.")
             with closing(connect()) as db, db:
                 result = api(db,self.path[5:],data,user)
+                if "week" in result:
+                    result["week"]["now"] = int(time.time()*1000)
                 if "me" in result:
                     result["admin"] = user["id"] == ADMIN_TELEGRAM_ID
             if self.path == "/api/state":
