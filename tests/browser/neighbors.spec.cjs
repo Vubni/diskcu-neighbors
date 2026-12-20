@@ -46,7 +46,7 @@ async function start(page, user) {
 
 async function join(request, user, block, wing = "A", side = "a") {
   const response = await request.post("/api/join", {
-    data: { wing, num: block, side, capacity: 3, consent: "2026-12-15" },
+    data: { wing, num: block, side, capacity: 3, consent: "2026-12-21" },
     headers: { Authorization: "tma " + signedInitData(user) },
   });
   await expect(response).toBeOK();
@@ -1190,9 +1190,9 @@ test("small phone shows the first neighbor and keeps the private birthday choice
   await expect(page.locator("#birthdayPhoto")).toBeChecked();
   await page.click("#birthdayForm .primary");
   await expect(page.locator("#birthdayStatus")).toHaveText("Сохранено.");
-  await page.reload();
-  await page.click('[data-page="profile"]');
-  await page.click("#birthdayPanel summary");
+  await page.goto("/?open=birthday");
+  await expect(page.locator("#birthdaySummary")).toContainText("с аватаркой");
+  await expect(page.locator("#birthdayPhoto")).toBeVisible();
   await expect(page.locator("#birthdayRoom")).toBeChecked();
   await expect(page.locator("#birthdayPhoto")).toBeChecked();
   await expect(page.locator("#birthdayTag")).toBeChecked();

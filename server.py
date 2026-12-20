@@ -65,8 +65,12 @@ def planned_addresses():
                 yield wing, num, side
 
 
-POLICY_VERSION = "2026-12-15"
-BIRTHDAY_CHOICE_VERSION = "2026-12-15"
+POLICY_VERSION = "2026-12-21"
+BIRTHDAY_CHOICE_VERSION = "2026-12-21"
+BIRTHDAY_PHOTO_SQL = """CASE
+    WHEN source='profile' THEN share_photo
+    WHEN source IN ('telegram','sheet') AND chosen_at IS NULL AND choice_version IS NULL THEN 1
+    ELSE 0 END"""
 REQUIRE_ROOM_APPROVAL = os.getenv("REQUIRE_ROOM_APPROVAL") == "1"
 PLANNED_BLOCKS = {(wing,num) for wing,num,_ in planned_addresses()}
 INACTIVE_DAYS = 180
@@ -1326,12 +1330,12 @@ def resident_state(db, uid, me, tester_id=None):
         progress[scope] = dict(done=agreement_progress(items,area,total) if topics else 0,
                                total=len(topics), started=len(active))
     birthday = tester_id is None and db.execute(
-        "SELECT * FROM birthday_profiles WHERE id=?", (uid,)).fetchone()
+        f"SELECT *, {BIRTHDAY_PHOTO_SQL} AS show_photo FROM birthday_profiles WHERE id=?", (uid,)).fetchone()
     chosen = birthday and birthday["source"]=="profile"
     return dict(activity=activity(db,uid) if tester_id is None else {},
                 marketEnabled=MARKET_APPROVED and not DEMO and tester_id is None,
                 shareTag=bool(chosen and birthday["tag"] and birthday["tag"]==me["username"]),
-                shareRoom=bool(chosen and birthday["share_room"]), sharePhoto=bool(chosen and birthday["share_photo"]),
+                shareRoom=bool(chosen and birthday["share_room"]), sharePhoto=bool(birthday and birthday["show_photo"]),
                 birthday=birthday["day_month"] if birthday else "", birthdaySource=birthday["source"] if birthday else None,
                 agreementCount=count, agreementPending=pending,
                 agreementProgress=progress,week=agreement_week(db),

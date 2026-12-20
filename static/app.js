@@ -206,7 +206,7 @@ form.onsubmit=async e=>{
     return;
   }
   if(sameBlock && data.side===old.side){error.textContent='Это уже твоя комната.';return;}
-  if($('privacyConsent').checked)data.consent='2026-12-15';
+  if($('privacyConsent').checked)data.consent='2026-12-21';
   if(checked && !$('capacityRow').hidden && !form.elements.beds.value){
     error.textContent='Укажи число мест в комнате.';
     $('capacity').querySelector('input').focus();return;
@@ -789,9 +789,13 @@ function showBirthday(){
   $('birthdayPanel').hidden=demo || state.tester;
   $('birthdayCurrent').textContent=value;
   $('birthdaySummary').textContent=unconfirmed?'Подтверди дату':!value?'Поздравления выключены':
-    state.shareTag || state.shareRoom || state.sharePhoto?'Поздравление во «Флудилке»':'Во «Флудилке» только имя';
+    state.sharePhoto?'Во «Флудилке» с аватаркой':
+    state.shareTag || state.shareRoom?'Во «Флудилке» без фото':'Во «Флудилке» только имя';
   $('birthdaySource').textContent=unconfirmed?'Источник даты неизвестен. Проверь и сохрани её, чтобы получать поздравления.':
     state.birthdaySource==='telegram'?'Дата из профиля Telegram':state.birthdaySource==='sheet'?'Дата из таблицы соседей':'';
+  if(state.sharePhoto && ['telegram','sheet'].includes(state.birthdaySource)){
+    $('birthdaySource').textContent+='. Аватарка включена по умолчанию. Чтобы убрать её, сними галочку и сохрани изменения.';
+  }
   $('birthdaySource').hidden=!$('birthdaySource').textContent;
   $('birthdayDate').value=value;
   $('birthdayDelete').hidden=!value;
@@ -857,6 +861,9 @@ async function openNotice(target){
       retry.onclick=()=>{status.replaceChildren();openNotice(target);};
       status.replaceChildren(error.message+' ',retry);
     }finally{openingNotice=false;}
+  }else if(target==='birthday'){
+    showPage('profile');
+    $('birthdayPanel').open=true;
   }else if(target==='agreements'){
     $('agreementEntry').click();
   }else if(target==='block'||target==='room'){

@@ -54,6 +54,14 @@ class BotTest(unittest.TestCase):
         self.assertEqual(reply.kwargs["reply_markup"]["inline_keyboard"][1][0]["web_app"]["url"], TEST_URL+"?open=agreements")
         self.assertEqual(next_poll.kwargs["offset"], 13)
 
+    def test_birthday_opens_settings(self):
+        updates = [private_update(14,"/birthday")]
+        with patch.object(self.bot,"call",side_effect=[True,True,updates,True,StopPolling]) as telegram:
+            self.run_until_stopped()
+        reply = telegram.call_args_list[3]
+        button = reply.kwargs["reply_markup"]["inline_keyboard"][0][0]
+        self.assertEqual(button["web_app"]["url"],TEST_URL+"?open=birthday")
+
     def test_announcement_opens_agreements_and_counts_one_person_per_day(self):
         updates = [private_update(i,"/start agreements") for i in (27,28)]
         with patch.object(self.bot,"call",side_effect=[True,True,updates,True,True,StopPolling]) as telegram, \

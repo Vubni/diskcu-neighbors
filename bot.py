@@ -296,11 +296,15 @@ def birthday_caption(people):
 
 def birthday_avatar(uid):
     photos = call("getUserProfilePhotos",user_id=uid,limit=1,request_timeout=3)["photos"]
-    if not photos or not photos[0]:
-        return None
-    size = max(photos[0],key=lambda item:item["width"])
-    path = call("getFile",file_id=size["file_id"],request_timeout=3)["file_path"]
-    if not re.fullmatch(r"photos/[a-zA-Z0-9_-]+\.jpe?g",path):
+    if photos and photos[0]:
+        file_id = max(photos[0],key=lambda item:item["width"])["file_id"]
+    else:
+        chat = call("getChat",chat_id=uid,request_timeout=3)
+        if chat.get("type")!="private" or chat.get("id")!=uid or not chat.get("photo"):
+            return None
+        file_id = chat["photo"]["big_file_id"]
+    path = call("getFile",file_id=file_id,request_timeout=3)["file_path"]
+    if not re.fullmatch(r"(?:profile_)?photos/[a-zA-Z0-9_-]+\.jpe?g",path):
         return None
     with urlopen(f"https://api.telegram.org/file/bot{TOKEN}/{path}",timeout=3) as response:
         data = response.read(2_000_001)
@@ -407,8 +411,8 @@ def congratulate(db, now):
     today = now.strftime("%d.%m")
     extra = "29.02" if today == "28.02" and not calendar.isleap(now.year) else today
     args = (today,extra,now.year,len(BALLOONS))
-    query = """SELECT id,name,username,wing,num,side,share_room AND source='profile' AS share_room,
-                      CASE WHEN source='profile' THEN tag END AS tag,share_photo AND source='profile' AS share_photo
+    query = f"""SELECT id,name,username,wing,num,side,share_room AND source='profile' AS share_room,
+                      CASE WHEN source='profile' THEN tag END AS tag,{server.BIRTHDAY_PHOTO_SQL} AS share_photo
                FROM birthday_profiles JOIN people USING(id)
                WHERE day_month IN (?,?) AND sent_year IS NOT ? AND source IS NOT NULL
                  AND id>0 AND trim(name)<>'' AND NOT EXISTS (SELECT 1 FROM testers WHERE telegram_id=people.id)
@@ -690,8 +694,10 @@ def run():
                 msg = update.get("message",{})
                 command = (msg.get("text","").split() or [""])[0].split("@")[0]
                 if msg.get("chat",{}).get("type") == "private" and command in ("/start","/birthday"):
-                    buttons = [[{"text":"Найти соседей","web_app":{"url":URL}}]]
-                    if command=="/start":
+                    if command=="/birthday":
+                        buttons = [[{"text":"Настроить поздравление","web_app":{"url":app_target("birthday")}}]]
+                    else:
+                        buttons = [[{"text":"Найти соседей","web_app":{"url":URL}}]]
                         agreement_hint = "Открой «Договорённости», чтобы посмотреть правила совместной жизни."
                         try:
                             with closing(server.connect()) as db, db:
@@ -707,7 +713,7 @@ def run():
                     try:
                         call("sendMessage",chat_id=msg["chat"]["id"],
                              parse_mode="HTML",
-                             text=("Открой «Мой профиль» → «День рождения». Там можно проверить дату, добавить @username, комнату и аватарку в поздравление во «Флудилке» или отключить поздравления."
+                             text=("Если дату взяли из Telegram или таблицы соседей, на открытке во «Флудилке» по умолчанию будет доступная боту аватарка. В настройках можно убрать фото, изменить дату или отключить поздравления."
                                    if command == "/birthday" else "<b>Кто живёт рядом?</b> 👋\n\n"
                                    f"Укажи свою комнату, чтобы найти соседей. {agreement_hint}\n\n"
                                    "Для <b>A · 302а</b> выбери A, введи 302 и отметь a.\n\n"
