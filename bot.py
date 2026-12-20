@@ -296,11 +296,15 @@ def birthday_caption(people):
 
 def birthday_avatar(uid):
     photos = call("getUserProfilePhotos",user_id=uid,limit=1,request_timeout=3)["photos"]
-    if not photos or not photos[0]:
-        return None
-    size = max(photos[0],key=lambda item:item["width"])
-    path = call("getFile",file_id=size["file_id"],request_timeout=3)["file_path"]
-    if not re.fullmatch(r"photos/[a-zA-Z0-9_-]+\.jpe?g",path):
+    if photos and photos[0]:
+        file_id = max(photos[0],key=lambda item:item["width"])["file_id"]
+    else:
+        chat = call("getChat",chat_id=uid,request_timeout=3)
+        if chat.get("type")!="private" or chat.get("id")!=uid or not chat.get("photo"):
+            return None
+        file_id = chat["photo"]["big_file_id"]
+    path = call("getFile",file_id=file_id,request_timeout=3)["file_path"]
+    if not re.fullmatch(r"(?:profile_)?photos/[a-zA-Z0-9_-]+\.jpe?g",path):
         return None
     with urlopen(f"https://api.telegram.org/file/bot{TOKEN}/{path}",timeout=3) as response:
         data = response.read(2_000_001)

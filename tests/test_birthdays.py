@@ -246,6 +246,17 @@ class BirthdayTest(unittest.TestCase):
             self.assertEqual(bot.birthday_card([dict(id=1,name="Егор",share_photo=True)]),
                              bot.birthday_card([dict(id=1,name="Егор",share_photo=False)]))
 
+    def test_private_chat_photo_when_profile_list_empty(self):
+        chat=dict(id=1,type="private",photo=dict(big_file_id="big"))
+        with patch.object(bot,"call",side_effect=[dict(photos=[]),chat,dict(file_path="profile_photos/file_1.jpg")]) as api, \
+                patch.object(bot,"urlopen",return_value=io.BytesIO(b"avatar")) as fetch:
+            self.assertEqual(bot.birthday_avatar(1),b"avatar")
+            self.assertEqual(api.call_args.kwargs["file_id"],"big")
+            self.assertTrue(fetch.call_args.args[0].endswith("/profile_photos/file_1.jpg"))
+        for other in (dict(chat,id=2),dict(chat,type="group"),dict(id=1,type="private")):
+            with patch.object(bot,"call",side_effect=[dict(photos=[]),other]):
+                self.assertIsNone(bot.birthday_avatar(1))
+
     def test_balloon_layouts(self):
         for count,(radius,centers) in bot.BALLOONS.items():
             self.assertEqual(count,len(centers))
