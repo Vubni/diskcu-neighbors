@@ -594,9 +594,13 @@ def send_week_photo(target, caption, photo, *, public=False):
     return send_postcard(target,caption,photo,[[button]])
 
 
-def send_postcard(target, caption, photo, keyboard, *, silent=False, retry_allowed=None):
-    params = dict(chat_id=target,caption=caption,parse_mode="HTML",
+def send_postcard(target, caption, photo, keyboard, *, silent=False, send_allowed=None, entities=None):
+    params = dict(chat_id=target,caption=caption,
                   reply_markup={"inline_keyboard":keyboard},request_timeout=15)
+    if entities is None:
+        params["parse_mode"] = "HTML"
+    else:
+        params["caption_entities"] = entities
     if silent:
         params["disable_notification"] = True
     if isinstance(photo,bytes):
@@ -605,6 +609,8 @@ def send_postcard(target, caption, photo, keyboard, *, silent=False, retry_allow
     else:
         params["photo"]=photo
     for attempt in range(3):
+        if send_allowed and not send_allowed():
+            return None
         try:
             result = call("sendPhoto",**params)
             if (not isinstance(result.get("chat"),dict) or result["chat"].get("id")!=target
@@ -617,8 +623,6 @@ def send_postcard(target, caption, photo, keyboard, *, silent=False, retry_allow
                 raise
             delay = int(json.load(exc)["parameters"]["retry_after"])
             time.sleep(max(1,delay)+1)
-            if retry_allowed and not retry_allowed():
-                return None
 
 
 def verify_forum():
@@ -692,29 +696,40 @@ def broadcast_week(db, *, send=False):
 
 NEW_YEAR_GROUP = CARD_PATH.with_name("new-year-group.jpg")
 NEW_YEAR_PRIVATE = CARD_PATH.with_name("new-year-private.jpg")
+NEW_YEAR_COMMAND = "/s_novym_godom"
+NEW_YEAR_TITLE = "С Новым годом!"
+NEW_YEAR_AUTHOR = "@egor_vubni"
+NEW_YEAR_NOTE = (
+    "Ребят, всех с новым, 2027 годом! 🥳\n\n"
+    "Хочу сказать вам большое спасибо за то, что поддерживали мои идеи и инициативы "
+    "других студентов. Для нас это правда очень важно 🫶\n\n"
+    "И отдельное спасибо всем, кто пользовался ботом. Понимаю, что сейчас он нужен уже "
+    "не так часто, но надеюсь, что его поздравления ещё не раз дадут нам повод написать "
+    "друг другу что-нибудь приятное и сделают наш чат чуточку теплее.\n\n"
+    "Всех с Новым годом! ❤️"
+)
 NEW_YEAR_CAPTION = (
-    "🎄 <b>С Новым годом, соседи!</b>\n\n"
-    "Люблю Диск за то, как быстро «Кто со мной в блоке?» "
-    "превращается в «Я в магазине, тебе что взять?»\n\n"
-    "Пусть в 2027-м будет побольше вечеров, когда пишешь «Чай?», "
-    "а через минуту в дверь уже стучат ❤️\n\n"
-    "💌 Начнём год с #СпасибоДиск\n"
-    "Напишите в чат под этим хештегом, кто и чем вас выручил. Можно без имён.\n\n"
-    "Я начну. Спасибо всем, кто в первый же день сказал «Мы на кухне, заходи». "
-    "Иногда этого хватает, чтобы почувствовать себя дома 🫶"
+    f"🎄 {NEW_YEAR_TITLE}\n\n\n"
+    "Пусть в 2027-м у каждого из нас будут люди, с которыми даже в общаге чувствуешь себя как дома. "
+    "Чтобы всегда было к кому зайти на чай и кому написать «Я в магазине, тебе что взять?» ❤️\n\n\n"
+    f"💌 Пару слов от {NEW_YEAR_AUTHOR}\n\n{NEW_YEAR_NOTE}\n\n\n"
+    f"Обнимаем, соседи из Диска 🫂\n\n{NEW_YEAR_COMMAND}"
 )
+
+
+def new_year_entities():
+    """Telegram offsets count UTF-16 code units, including the emoji before each section."""
+    def entity(kind, text):
+        start = NEW_YEAR_CAPTION.index(text)
+        return dict(type=kind,offset=len(NEW_YEAR_CAPTION[:start].encode("utf-16-le"))//2,
+                    length=len(text.encode("utf-16-le"))//2)
+    return [entity("bold",NEW_YEAR_TITLE),entity("mention",NEW_YEAR_AUTHOR),
+            entity("blockquote",NEW_YEAR_NOTE),entity("bot_command",NEW_YEAR_COMMAND)]
+
+
 NEW_YEAR_BUTTONS = [
-    [{"text":"☕ Заглянуть в окно с кружками", "url":"https://t.me/disk_new_bot?start=newyear2027"}],
-    [{"text":"💌 Кому сказать спасибо?", "callback_data":"ny27:thanks"}],
+    [{"text":"🍊 Открытка в личку до 00:30 МСК", "url":"https://t.me/disk_new_bot?start=newyear2027"}],
 ]
-THANKS = (
-    "Кто первым позвал тебя за общий стол, когда все вокруг были незнакомыми?",
-    "Кто однажды встретил тебя на кухне со словами «Я и на тебя приготовил»?",
-    "Кто оставался с тобой на связи до победного «Всё, я сдал!»?",
-    "Кто выручил тебя зарядкой в тот самый момент, когда оставался 1%?",
-    "С кем даже поход за хлебом превращается в прогулку на полвечера?",
-    "Кто помнит, какой чай ты пьёшь, и всегда достаёт вторую кружку?",
-)
 FORTUNES = (
     "Однажды ты выйдешь за хлебом, встретишь соседей и вернёшься с билетами в другой город.",
     "На экзамене тебе достанется именно та тема, которую вы накануне разбирали с друзьями.",
@@ -737,21 +752,19 @@ FORTUNES = (
 
 def new_year_private(name, post_id):
     first = (name.split() or [""])[0][:36]
-    greeting = "С Новым годом" + (", "+html.escape(first) if first else "") + "!"
-    caption = (f"✨ <b>{greeting}</b>\n\n"
-               "Красная кружка твоя. Чай ещё горячий ☕️\n\n"
-               "Желаю тебе в 2027-м почаще смеяться с друзьями так, "
-               "что кружку приходится ставить на стол ❤️\n\n"
-               "На подоконнике три мандарина. В каждом по предсказанию. Выбирай 👇")
+    greeting = html.escape(first)+", с Новым годом!" if first else "С Новым годом!"
+    caption = (f"🎄 <b>{greeting}</b>\n\n\n"
+               "Желаем тебе в новом году побольше вечеров, когда от смеха приходится ставить кружку на стол. "
+               "И пусть всегда будет с кем так смеяться ❤️\n\n"
+               "Обнимаем, соседи из Диска 🫂\n\n\n"
+               "🍊 На подоконнике три мандарина. Выбирай любой, в каждом своё предсказание!")
     buttons = [[{"text":"🍊 "+label,"callback_data":f"ny27:{i}"}
                 for i,label in enumerate(("Левый","Средний","Правый"))],
-               [{"text":"💌 К посту #СпасибоДиск","url":f"https://t.me/c/4313254279/{post_id}"}]]
+               [{"text":"🎆 Поздравить соседей в чате","url":f"https://t.me/c/4313254279/{post_id}"}]]
     return caption, buttons
 
 
 def new_year_answer(uid, data):
-    if data=="ny27:thanks":
-        return "💌 "+THANKS[uid%len(THANKS)]+"\n\nМожно написать пару слов в чат с #СпасибоДиск."
     if data in ("ny27:0","ny27:1","ny27:2"):
         return "🍊 "+FORTUNES[(uid*3+int(data[-1]))%len(FORTUNES)]
 
@@ -791,8 +804,8 @@ def preview_new_year():
             print("Получателей в личке:",db.execute("SELECT count(*) FROM ("+NEW_YEAR_AUDIENCE+")").fetchone()[0])
 
 
-def new_year_window():
-    return not server.DEMO and 0 <= time.time()-server.NEW_YEAR_START < 1800
+def new_year_window(seconds=1800):
+    return not server.DEMO and 0 <= time.time()-server.NEW_YEAR_START < seconds
 
 
 def send_new_year_private(db, uid, *, requested_by=None):
@@ -800,13 +813,19 @@ def send_new_year_private(db, uid, *, requested_by=None):
     def recipient():
         return db.execute(NEW_YEAR_AUDIENCE+" AND p.id=?",(uid,)).fetchone()
 
+    def allowed():
+        if not new_year_window():
+            return False
+        if requested_by is not None and not db.execute("SELECT 1 FROM people WHERE id=?",(uid,)).fetchone():
+            return True
+        return recipient() is not None
+
     with db:
         db.execute("BEGIN IMMEDIATE")
         post = db.execute("SELECT message_id,private_photo FROM new_year_2027 WHERE singleton=1").fetchone()
-        if (not post or not post["message_id"] or server.DEMO or uid<=0
-                or not 0 <= time.time()-server.NEW_YEAR_START < 86400):
+        if not post or not post["message_id"] or uid<=0 or not new_year_window():
             return False
-        if requested_by is not None and db.execute("SELECT 1 FROM people WHERE id=?",(uid,)).fetchone() and not recipient():
+        if requested_by is not None and not allowed():
             return False
         claimed = db.execute("""UPDATE new_year_delivery SET status='unconfirmed'
                                 WHERE resident=? AND status='queued'""",(uid,)).rowcount
@@ -824,7 +843,7 @@ def send_new_year_private(db, uid, *, requested_by=None):
     file_id = None
     try:
         result = send_postcard(uid,caption,photo,buttons,silent=True,
-                               retry_allowed=lambda: (new_year_window() and recipient()) if requested_by is None else False)
+                               send_allowed=allowed)
         status = "sent" if result else "skipped"
         if (result and not post["private_photo"] and isinstance(result.get("photo"),list)
                 and result["photo"] and isinstance(result["photo"][-1],dict)):
@@ -852,15 +871,15 @@ def broadcast_new_year(db):
         db.execute("BEGIN IMMEDIATE")
         previous = db.execute("SELECT message_id FROM new_year_2027 WHERE singleton=1").fetchone()
         if not previous:
-            if not 0 <= time.time()-server.NEW_YEAR_START < 60:
+            if not new_year_window(60):
                 raise ValueError("Missed New Year midnight")
             db.execute("INSERT INTO new_year_2027(singleton) VALUES (1)")
             db.execute("INSERT INTO new_year_delivery(resident) SELECT id FROM ("+NEW_YEAR_AUDIENCE+")")
     if not previous:
-        if not 0 <= time.time()-server.NEW_YEAR_START < 60:
+        if not new_year_window(60):
             raise ValueError("Missed New Year launch")
         message = send_postcard(FLOOD_CHAT_ID,NEW_YEAR_CAPTION,cover,NEW_YEAR_BUTTONS,
-                                silent=True,retry_allowed=lambda: 0 <= time.time()-server.NEW_YEAR_START < 60)
+                                silent=True,entities=new_year_entities(),send_allowed=lambda: new_year_window(60))
         if not message:
             raise RuntimeError("New Year window closed during rate limit")
         with db:
