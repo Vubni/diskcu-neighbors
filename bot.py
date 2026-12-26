@@ -22,7 +22,7 @@ from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
-TOKEN = os.environ["BOT_TOKEN"]
+TOKEN = os.getenv("BOT_TOKEN","")
 URL = os.getenv("APP_URL","")
 
 
@@ -31,7 +31,7 @@ def call(method, *, uploads=None, request_timeout=40, **params):
         boundary = secrets.token_hex(16)
         body = bytearray()
         for key, value in params.items():
-            if isinstance(value, (dict,list)):
+            if isinstance(value, (dict,list,bool)):
                 value = json.dumps(value,ensure_ascii=False)
             body.extend(f'--{boundary}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'.encode())
         if not uploads:
@@ -591,16 +591,25 @@ def send_week_photo(target, caption, photo, *, public=False):
         button["url"]="https://t.me/disk_new_bot?start=agreements"
     else:
         button["web_app"]={"url":app_target("agreements")}
+    return send_postcard(target,caption,photo,[[button]])
+
+
+def send_postcard(target, caption, photo, keyboard, *, silent=False, retry_allowed=None):
     params = dict(chat_id=target,caption=caption,parse_mode="HTML",
-                  reply_markup={"inline_keyboard":[[button]]},request_timeout=15)
+                  reply_markup={"inline_keyboard":keyboard},request_timeout=15)
+    if silent:
+        params["disable_notification"] = True
     if isinstance(photo,bytes):
-        params.update(photo="attach://card",uploads={"card":photo})
+        key = "photo" if photo.startswith(b"\xff\xd8") else "card"
+        params.update(photo="attach://"+key,uploads={key:photo})
     else:
         params["photo"]=photo
     for attempt in range(3):
         try:
             result = call("sendPhoto",**params)
-            if result.get("chat",{}).get("id")!=target or not result.get("message_id"):
+            if (not isinstance(result.get("chat"),dict) or result["chat"].get("id")!=target
+                    or type(result.get("message_id")) is not int
+                    or result["message_id"]<=0):
                 raise ValueError("Unexpected destination or missing receipt")
             return result
         except HTTPError as exc:
@@ -608,6 +617,17 @@ def send_week_photo(target, caption, photo, *, public=False):
                 raise
             delay = int(json.load(exc)["parameters"]["retry_after"])
             time.sleep(max(1,delay)+1)
+            if retry_allowed and not retry_allowed():
+                return None
+
+
+def verify_forum():
+    if FLOOD_CHAT_ID!=-1004313254279 or urlsplit(URL).hostname!="diskcu.vubni.ru":
+        raise ValueError("Unexpected chat or app")
+    chat = call("getChat",chat_id=FLOOD_CHAT_ID,request_timeout=7)
+    if (chat.get("id")!=FLOOD_CHAT_ID or chat.get("type")!="supergroup" or not chat.get("is_forum")
+            or call("getMe",request_timeout=7).get("username")!="disk_new_bot"):
+        raise ValueError("Unexpected forum or bot")
 
 
 def broadcast_week(db, *, send=False):
@@ -622,14 +642,9 @@ def broadcast_week(db, *, send=False):
         print("Eligible",db.execute("SELECT count(*) FROM ("+WEEK_AUDIENCE+")").fetchone()[0],
               "start",week["start"],"end",week["label"],"cover",len(cover),flush=True)
         return
-    if FLOOD_CHAT_ID!=-1004313254279 or urlsplit(URL).hostname!="diskcu.vubni.ru":
-        raise ValueError("Unexpected chat or app")
     if not -90 <= time.time()-week["start"] < 900:
         raise ValueError("Outside broadcast window")
-    chat = call("getChat",chat_id=FLOOD_CHAT_ID,request_timeout=7)
-    if (chat.get("id")!=FLOOD_CHAT_ID or chat.get("type")!="supergroup" or not chat.get("is_forum")
-            or call("getMe",request_timeout=7).get("username")!="disk_new_bot"):
-        raise ValueError("Unexpected forum or bot")
+    verify_forum()
     while time.time()<week["start"]:
         time.sleep(max(0,week["start"]-time.time()))
     with db:
@@ -675,6 +690,193 @@ def broadcast_week(db, *, send=False):
     print("Delivery totals",dict(db.execute("SELECT status,count(*) FROM agreement_delivery GROUP BY status")),flush=True)
 
 
+NEW_YEAR_GROUP = CARD_PATH.with_name("new-year-group.jpg")
+NEW_YEAR_PRIVATE = CARD_PATH.with_name("new-year-private.jpg")
+NEW_YEAR_CAPTION = (
+    "🎄 <b>С Новым годом, соседи!</b>\n\n"
+    "Люблю Диск за то, как быстро «Кто со мной в блоке?» "
+    "превращается в «Я в магазине, тебе что взять?»\n\n"
+    "Пусть в 2027-м будет побольше вечеров, когда пишешь «Чай?», "
+    "а через минуту в дверь уже стучат ❤️\n\n"
+    "💌 Начнём год с #СпасибоДиск\n"
+    "Напишите в чат под этим хештегом, кто и чем вас выручил. Можно без имён.\n\n"
+    "Я начну. Спасибо всем, кто в первый же день сказал «Мы на кухне, заходи». "
+    "Иногда этого хватает, чтобы почувствовать себя дома 🫶"
+)
+NEW_YEAR_BUTTONS = [
+    [{"text":"☕ Заглянуть в окно с кружками", "url":"https://t.me/disk_new_bot?start=newyear2027"}],
+    [{"text":"💌 Кому сказать спасибо?", "callback_data":"ny27:thanks"}],
+]
+THANKS = (
+    "Кто первым позвал тебя за общий стол, когда все вокруг были незнакомыми?",
+    "Кто однажды встретил тебя на кухне со словами «Я и на тебя приготовил»?",
+    "Кто оставался с тобой на связи до победного «Всё, я сдал!»?",
+    "Кто выручил тебя зарядкой в тот самый момент, когда оставался 1%?",
+    "С кем даже поход за хлебом превращается в прогулку на полвечера?",
+    "Кто помнит, какой чай ты пьёшь, и всегда достаёт вторую кружку?",
+)
+FORTUNES = (
+    "Однажды ты выйдешь за хлебом, встретишь соседей и вернёшься с билетами в другой город.",
+    "На экзамене тебе достанется именно та тема, которую вы накануне разбирали с друзьями.",
+    "В этом году у тебя появится коронное блюдо. Соседи будут узнавать его по запаху ещё в лифте.",
+    "В один прекрасный понедельник ты проснёшься за минуту до будильника и увидишь «Первую пару отменили».",
+    "Твоё «Давайте как-нибудь соберёмся» в этом году получит точную дату, время и билеты.",
+    "Песню, которую ты впервые услышишь за стенкой, к лету будете петь всем блоком.",
+    "В этом году тебе вернут все контейнеры. Один даже с пирогом.",
+    "Человек, с которым вы пока только киваете друг другу в лифте, к лету будет знать все твои мемы.",
+    "Весной вы с соседями придумаете на кухне такой проект, что к лету на защите будете спорить, чья это была идея.",
+    "В день, когда тебе особенно захочется домой, кто-то из соседей приготовит блюдо из твоего детства.",
+    "Одна из лучших фотографий года получится случайно, пока вы будете настраивать таймер.",
+    "Тебе достанется последняя долька мандарина. А потом выяснится, что в пакете ещё целый килограмм.",
+    "В этом году хотя бы один дедлайн будет встречен в пижаме. Всё уже сдано, а ты выбираешь фильм.",
+    "Короткая прогулка вокруг Диска однажды закончится завтраком на другом конце Москвы.",
+    "Скоро у вас появится своя традиция. Начнётся она с фразы «А давайте теперь так каждую пятницу?»",
+    "Тот самый потерянный носок найдётся. У него, как и у тебя, будет что рассказать про этот год.",
+)
+
+
+def new_year_private(name, post_id):
+    first = (name.split() or [""])[0][:36]
+    greeting = "С Новым годом" + (", "+html.escape(first) if first else "") + "!"
+    caption = (f"✨ <b>{greeting}</b>\n\n"
+               "Красная кружка твоя. Чай ещё горячий ☕️\n\n"
+               "Желаю тебе в 2027-м почаще смеяться с друзьями так, "
+               "что кружку приходится ставить на стол ❤️\n\n"
+               "На подоконнике три мандарина. В каждом по предсказанию. Выбирай 👇")
+    buttons = [[{"text":"🍊 "+label,"callback_data":f"ny27:{i}"}
+                for i,label in enumerate(("Левый","Средний","Правый"))],
+               [{"text":"💌 К посту #СпасибоДиск","url":f"https://t.me/c/4313254279/{post_id}"}]]
+    return caption, buttons
+
+
+def new_year_answer(uid, data):
+    if data=="ny27:thanks":
+        return "💌 "+THANKS[uid%len(THANKS)]+"\n\nМожно написать пару слов в чат с #СпасибоДиск."
+    if data in ("ny27:0","ny27:1","ny27:2"):
+        return "🍊 "+FORTUNES[(uid*3+int(data[-1]))%len(FORTUNES)]
+
+
+def answer_button(query):
+    uid = query.get("from",{}).get("id")
+    if not query.get("id") or type(uid) is not int or uid<=0:
+        return
+    text = new_year_answer(uid,query.get("data"))
+    try:
+        call("answerCallbackQuery",callback_query_id=query["id"],request_timeout=5,
+             **({"text":text,"show_alert":True} if text else {}))
+    except HTTPError as err:
+        if err.code not in (400,403):  # Expired callbacks must not block polling.
+            raise
+
+
+# Match the existing notification switch. New profiles get an explicit opt-out on join.
+NEW_YEAR_AUDIENCE = """SELECT p.id,p.name FROM people p
+    WHERE p.id>0 AND NOT EXISTS (SELECT 1 FROM activity WHERE resident=p.id AND kind='telegram' AND enabled=0)
+      AND NOT EXISTS (SELECT 1 FROM testers WHERE telegram_id=p.id)
+      AND (SELECT count(*) FROM activity WHERE resident=p.id
+           AND kind IN ('neighbor','agreement') AND enabled=0)<2"""
+
+
+def preview_new_year():
+    caption, buttons = new_year_private("Саша",1)
+    for path, text, keyboard in ((NEW_YEAR_GROUP, NEW_YEAR_CAPTION, NEW_YEAR_BUTTONS),
+                                 (NEW_YEAR_PRIVATE, caption, buttons)):
+        print(path.name, path.stat().st_size, "байт\n"+text)
+        for row in keyboard:
+            print("  ".join("["+button["text"]+"]" for button in row))
+        print()
+    print(new_year_answer(1,"ny27:0"))
+    if not server.DEMO and Path(server.DB).is_file() and Path(server.DB).stat().st_size:
+        with closing(server.connect()) as db:
+            print("Получателей в личке:",db.execute("SELECT count(*) FROM ("+NEW_YEAR_AUDIENCE+")").fetchone()[0])
+
+
+def new_year_window():
+    return not server.DEMO and 0 <= time.time()-server.NEW_YEAR_START < 1800
+
+
+def send_new_year_private(db, uid, *, requested_by=None):
+    """A tap on the group link can claim a queued card before the automatic sender."""
+    def recipient():
+        return db.execute(NEW_YEAR_AUDIENCE+" AND p.id=?",(uid,)).fetchone()
+
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        post = db.execute("SELECT message_id,private_photo FROM new_year_2027 WHERE singleton=1").fetchone()
+        if (not post or not post["message_id"] or server.DEMO or uid<=0
+                or not 0 <= time.time()-server.NEW_YEAR_START < 86400):
+            return False
+        if requested_by is not None and db.execute("SELECT 1 FROM people WHERE id=?",(uid,)).fetchone() and not recipient():
+            return False
+        claimed = db.execute("""UPDATE new_year_delivery SET status='unconfirmed'
+                                WHERE resident=? AND status='queued'""",(uid,)).rowcount
+        name = requested_by
+        if requested_by is None:
+            if not claimed:
+                return False
+            person = recipient()
+            if not person or not new_year_window():
+                db.execute("UPDATE new_year_delivery SET status='skipped' WHERE resident=?",(uid,))
+                return False
+            name = person["name"]
+    caption, buttons = new_year_private(name or "",post["message_id"])
+    photo = post["private_photo"] or NEW_YEAR_PRIVATE.read_bytes()
+    file_id = None
+    try:
+        result = send_postcard(uid,caption,photo,buttons,silent=True,
+                               retry_allowed=lambda: (new_year_window() and recipient()) if requested_by is None else False)
+        status = "sent" if result else "skipped"
+        if (result and not post["private_photo"] and isinstance(result.get("photo"),list)
+                and result["photo"] and isinstance(result["photo"][-1],dict)):
+            file_id = result["photo"][-1].get("file_id")
+    except HTTPError as exc:
+        status = "unavailable" if exc.code in (400,403) else "error"
+    except (OSError,HTTPException,ValueError,TypeError,KeyError):
+        status = "unconfirmed"
+    with db:
+        if claimed:
+            db.execute("UPDATE new_year_delivery SET status=? WHERE resident=?",(status,uid))
+        if isinstance(file_id,str) and file_id:
+            db.execute("UPDATE new_year_2027 SET private_photo=? WHERE singleton=1",(file_id,))
+    return True
+
+
+def broadcast_new_year(db):
+    """One Moscow midnight. Claim before network I/O and never replay ambiguous deliveries."""
+    if not new_year_window():
+        raise ValueError("New Year launch is only available on 1 January 2027 at 00:00–00:30 Moscow")
+    verify_forum()
+    cover = NEW_YEAR_GROUP.read_bytes()
+    NEW_YEAR_PRIVATE.stat()
+    with db:
+        db.execute("BEGIN IMMEDIATE")
+        previous = db.execute("SELECT message_id FROM new_year_2027 WHERE singleton=1").fetchone()
+        if not previous:
+            if not 0 <= time.time()-server.NEW_YEAR_START < 60:
+                raise ValueError("Missed New Year midnight")
+            db.execute("INSERT INTO new_year_2027(singleton) VALUES (1)")
+            db.execute("INSERT INTO new_year_delivery(resident) SELECT id FROM ("+NEW_YEAR_AUDIENCE+")")
+    if not previous:
+        if not 0 <= time.time()-server.NEW_YEAR_START < 60:
+            raise ValueError("Missed New Year launch")
+        message = send_postcard(FLOOD_CHAT_ID,NEW_YEAR_CAPTION,cover,NEW_YEAR_BUTTONS,
+                                silent=True,retry_allowed=lambda: 0 <= time.time()-server.NEW_YEAR_START < 60)
+        if not message:
+            raise RuntimeError("New Year window closed during rate limit")
+        with db:
+            db.execute("UPDATE new_year_2027 SET message_id=? WHERE singleton=1",(message["message_id"],))
+        print("New Year forum message",message["message_id"],flush=True)
+    elif not previous["message_id"]:
+        raise RuntimeError("Unconfirmed New Year post. Check the forum before any manual recovery.")
+    while new_year_window():
+        row = db.execute("SELECT resident FROM new_year_delivery WHERE status='queued' LIMIT 1").fetchone()
+        if not row:
+            break
+        if send_new_year_private(db,row["resident"]):
+            time.sleep(.08)
+    print("New Year totals",dict(db.execute("SELECT status,count(*) FROM new_year_delivery GROUP BY status")),flush=True)
+
+
 def run():
     if not URL:
         raise SystemExit("Set APP_URL")
@@ -690,10 +892,20 @@ def run():
                 call("setMyCommands",commands=[{"command":"start","description":"Открыть соседей"},
                                                {"command":"birthday","description":"Указать день рождения"}])
                 configured = True
-            for update in call("getUpdates",offset=offset,timeout=1 if backlog else 25,allowed_updates=["message"]):
+            for update in call("getUpdates",offset=offset,timeout=1 if backlog else 25,
+                               allowed_updates=["message","callback_query"]):
+                if "callback_query" in update:
+                    answer_button(update["callback_query"])
+                    offset = update["update_id"]+1
+                    continue
                 msg = update.get("message",{})
                 command = (msg.get("text","").split() or [""])[0].split("@")[0]
                 if msg.get("chat",{}).get("type") == "private" and command in ("/start","/birthday"):
+                    if command=="/start" and msg["text"].split()[1:]==["newyear2027"]:
+                        with closing(server.connect()) as db:
+                            send_new_year_private(db,msg["chat"]["id"],requested_by=msg.get("from",{}).get("first_name",""))
+                        offset = update["update_id"]+1
+                        continue
                     if command=="/birthday":
                         buttons = [[{"text":"Настроить поздравление","web_app":{"url":app_target("birthday")}}]]
                     else:
@@ -754,8 +966,16 @@ if __name__ == "__main__":
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--agreements-launch",choices=("preview","enqueue"))
     mode.add_argument("--agreement-week",choices=("preview","send"))
+    mode.add_argument("--new-year",choices=("preview","send"))
     args = parser.parse_args()
-    if args.agreement_week:
+    if args.new_year=="preview":
+        preview_new_year()
+    elif not TOKEN and "preview" not in (args.agreement_week,args.agreements_launch):
+        parser.error("Set BOT_TOKEN")
+    elif args.new_year=="send":
+        with closing(server.connect()) as db:
+            broadcast_new_year(db)
+    elif args.agreement_week:
         with closing(server.connect()) as db:
             broadcast_week(db,send=args.agreement_week=="send")
     elif args.agreements_launch:
