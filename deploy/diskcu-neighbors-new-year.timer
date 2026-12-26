@@ -1,0 +1,11 @@
+[Unit]
+Description=New Year in Disk at midnight on 1 January 2027 Moscow time
+
+[Timer]
+OnCalendar=2026-12-31 21:00:00 UTC
+AccuracySec=1s
+RandomizedDelaySec=0
+Persistent=false
+
+[Install]
+WantedBy=timers.target

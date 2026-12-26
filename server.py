@@ -75,6 +75,7 @@ REQUIRE_ROOM_APPROVAL = os.getenv("REQUIRE_ROOM_APPROVAL") == "1"
 PLANNED_BLOCKS = {(wing,num) for wing,num,_ in planned_addresses()}
 INACTIVE_DAYS = 180
 MOSCOW = timezone(timedelta(hours=3))
+NEW_YEAR_START = int(datetime(2027,1,1,tzinfo=MOSCOW).timestamp())
 
 
 def local_day(timestamp):
@@ -121,6 +122,8 @@ def notices_exist(db):
 
 def expire_profiles(db, now):
     db.execute("DELETE FROM agreement_delivery WHERE (SELECT starts FROM agreement_week WHERE id=1)+604800<=?", (now,))
+    if now >= NEW_YEAR_START+86400:
+        db.execute("DELETE FROM new_year_delivery")
     db.execute("DELETE FROM daily_visits WHERE day<?", ((local_day(now)-timedelta(days=29)).isoformat(),))
     for row in db.execute("SELECT id FROM resident_privacy WHERE last_open<=?", (now-INACTIVE_DAYS*86400,)):
         db.execute("DELETE FROM daily_visits WHERE visitor=?", (visitor_key(row[0]),))
@@ -323,6 +326,11 @@ def setup_activity(db):
                   SELECT resident,'block',0 FROM activity WHERE kind='agreement' AND enabled=0""")
     db.execute("CREATE INDEX IF NOT EXISTS activity_delivery ON activity(due) WHERE due IS NOT NULL")
     db.execute("CREATE TABLE IF NOT EXISTS agreement_launch (id INTEGER PRIMARY KEY CHECK(id=1))")
+    db.execute("""CREATE TABLE IF NOT EXISTS new_year_2027 (
+                  singleton INTEGER PRIMARY KEY CHECK(singleton=1), message_id INTEGER, private_photo TEXT)""")
+    db.execute("""CREATE TABLE IF NOT EXISTS new_year_delivery (
+                  resident INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
+                  status TEXT NOT NULL DEFAULT 'queued')""")
 
 
 QUEUE_EVENT = """ON CONFLICT(resident,kind) DO UPDATE SET

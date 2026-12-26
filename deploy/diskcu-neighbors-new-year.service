@@ -1,0 +1,21 @@
+[Unit]
+Description=Publish the 2027 New Year cards for Disk
+Wants=network-online.target
+After=network-online.target diskcu-neighbors-web.service diskcu-neighbors-bot.service
+StartLimitIntervalSec=3min
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+User=diskcu-neighbors
+DynamicUser=yes
+StateDirectory=diskcu-neighbors
+WorkingDirectory=/opt/diskcu-neighbors
+EnvironmentFile=/etc/diskcu-neighbors.env
+ExecStart=/usr/bin/python3 -B bot.py --new-year send
+TimeoutStartSec=30min
+Restart=on-failure
+RestartSec=10s
+NoNewPrivileges=yes
+ProtectSystem=strict
+PrivateTmp=yes
