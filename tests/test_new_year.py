@@ -72,7 +72,8 @@ class NewYearTest(unittest.TestCase):
         with patch.object(bot,"call") as api, redirect_stdout(io.StringIO()) as output:
             bot.preview_new_year()
         api.assert_not_called()
-        self.assertIn("#СпасибоДиск",output.getvalue())
+        self.assertIn("/s_novym_godom",output.getvalue())
+        self.assertNotIn("#",output.getvalue())
         self.assertIn("Получателей в личке: 4",output.getvalue())
         self.assertFalse(self.statuses())
         self.assertFalse(self.db.execute("SELECT * FROM new_year_2027").fetchone())
@@ -93,12 +94,27 @@ class NewYearTest(unittest.TestCase):
                 self.db.execute("INSERT INTO new_year_2027 VALUES (1,42,'inside')")
             for uid in (5,6,7,8):
                 self.assertFalse(bot.send_new_year_private(self.db,uid,requested_by="Тест"))
-            for t in (-1,86400):
+            for t in (-1,1800,86400):
                 with patch.object(time,"time",return_value=server.NEW_YEAR_START+t):
                     self.assertFalse(bot.send_new_year_private(self.db,1,requested_by="Тест"))
             self.assertFalse(self.photos)
             self.assertTrue(bot.send_new_year_private(self.db,2,requested_by="Тест"))
             self.assertEqual(len(self.photos),1)
+
+    def test_midnight_only_and_no_late_retry(self):
+        self.assertEqual(server.NEW_YEAR_START,datetime.fromisoformat("2026-12-31T21:00:00+00:00").timestamp())
+        for delta in (-1,-0.001,0,0.001,59.99,60,1799,1800,86400,365*86400):
+            with patch.object(time,"time",return_value=server.NEW_YEAR_START+delta):
+                self.assertEqual(bot.new_year_window(60),0<=delta<60)
+                self.assertEqual(bot.new_year_window(),0<=delta<1800)
+        def throttle(method,**data):
+            if method=="sendPhoto":
+                time.time.return_value=server.NEW_YEAR_START+60
+                raise HTTPError("fixture",429,"slow",{},io.BytesIO(b'{"parameters":{"retry_after":60}}'))
+            return self.telegram(method,**data)
+        with patch.object(bot,"call",side_effect=throttle) as api, self.assertRaises(RuntimeError):
+            bot.broadcast_new_year(self.db)
+        self.assertEqual(sum(c.args[0]=="sendPhoto" for c in api.call_args_list),1)
 
     def test_timer_and_guards(self):
         timer = Path("deploy/diskcu-neighbors-new-year.timer").read_text()
@@ -133,7 +149,14 @@ class NewYearTest(unittest.TestCase):
         self.assertEqual([p["chat_id"] for p in self.photos],[self.group,1,2])
         public, first, second = self.photos
         self.assertNotIn("message_thread_id",public)
-        self.assertIn("#СпасибоДиск",public["caption"])
+        self.assertNotIn("parse_mode",public)
+        self.assertTrue(public["caption"].endswith("\n\n/s_novym_godom"))
+        self.assertNotIn("#",str(public["reply_markup"])+public["caption"]+str(first["reply_markup"]))
+        raw = public["caption"].encode("utf-16-le")
+        parts = {e["type"]:raw[2*e["offset"]:2*(e["offset"]+e["length"])].decode("utf-16-le")
+                 for e in public["caption_entities"]}
+        self.assertEqual(parts,dict(bold="С Новым годом!",mention="@egor_vubni",
+                                    blockquote=bot.NEW_YEAR_NOTE,bot_command="/s_novym_godom"))
         self.assertNotIn("Фамилия",str(public["caption"]))
         self.assertIn("?start=newyear2027",str(public["reply_markup"]))
         self.assertEqual(public["uploads"]["photo"],bot.NEW_YEAR_GROUP.read_bytes())
@@ -190,7 +213,7 @@ class NewYearTest(unittest.TestCase):
         msg = {"text":"/start newyear2027","from":{"first_name":"Аня"}}
         updates = [dict(update_id=i,message=dict(msg,chat=dict(type=kind,id=uid)))
                    for i,(kind,uid) in enumerate((("supergroup",self.group),("private",1),("private",99)))]
-        for i,choice in enumerate(("thanks","0","bad","2"),3):
+        for i,choice in enumerate(("1","0","bad","2"),3):
             updates.append(dict(update_id=i,callback_query={"id":str(i),"from":{"id":99},"data":"ny27:"+choice}))
         answers = []
         def poll(method,**data):
@@ -215,7 +238,7 @@ class NewYearTest(unittest.TestCase):
         self.assertEqual(self.statuses(),{1:"sent"})
         self.assertFalse(bot.send_new_year_private(self.db,1))
         self.assertEqual(len(answers),4)
-        self.assertIn("#СпасибоДиск",answers[0]["text"])
+        self.assertIn("🍊",answers[0]["text"])
         self.assertNotIn("text",answers[2])
         self.assertTrue(answers[3]["show_alert"])
         self.assertNotIn("chat_id",answers[3])
@@ -227,7 +250,7 @@ class NewYearTest(unittest.TestCase):
             values = [bot.new_year_answer(uid,key) for key in keys]
             self.assertEqual(len(set(values)),3)
             self.assertEqual(values,[bot.new_year_answer(uid,key) for key in keys])
-            for answer in values+[bot.new_year_answer(uid,"ny27:thanks")]:
+            for answer in values:
                 self.assertLessEqual(len(answer.encode("utf-16-le")),400)
 
     def test_multipart_jpeg_and_silent_flag(self):
